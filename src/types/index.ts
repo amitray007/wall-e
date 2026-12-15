@@ -60,4 +60,6 @@ export interface EngineMetadata {
 
 export type ThumbnailSize = 'small' | 'medium' | 'large';
 
-export type SortOption = 'default' | 'name-asc' | 'name-desc' | 'size-asc' | 'size-desc';
+export type SortOption = 'default' | 'shuffle' | 'name-asc' | 'name-desc' | 'size-asc' | 'size-desc';
+
+export type StickerName = 'search' | 'heart' | 'padlock' | 'folder' | 'trophy' | 'plane';

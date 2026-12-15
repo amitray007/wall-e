@@ -130,3 +130,30 @@ export function parseEngineFromUrl(): UrlEngineInfo | null {
   };
 }
 
+
+/**
+ * Path of the wallpaper a shared link should open, if any
+ */
+export function getImageFromUrl(): string | null {
+  return getUrlParams().get("img");
+}
+
+export function clearImageFromUrl(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("img");
+  window.history.replaceState({}, "", url.toString());
+}
+
+/**
+ * Link that reopens one wallpaper in its collection, read from its raw GitHub URL
+ * (https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path})
+ */
+export function buildImageShareUrl(rawUrl: string, imagePath: string): string {
+  const [owner, repo, ...rest] = new URL(rawUrl).pathname.slice(1).split("/");
+  const branch = rest.join("/").slice(0, -(imagePath.length + 1));
+  const url = new URL(window.location.origin + window.location.pathname);
+  url.searchParams.set("repo", `${owner}/${repo}`);
+  if (branch && branch !== "main") url.searchParams.set("branch", branch);
+  url.searchParams.set("img", imagePath);
+  return url.toString();
+}

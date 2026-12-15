@@ -1,69 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { cn } from '../lib/utils';
 
 interface ProgressiveImageProps {
-  src: string;
   thumbnail: string;
   alt: string;
   className?: string;
-  onLoad?: () => void;
 }
 
-export function ProgressiveImage({
-  src,
-  thumbnail,
-  alt,
-  className,
-  onLoad
-}: ProgressiveImageProps) {
-  const [currentSrc, setCurrentSrc] = useState<string>(thumbnail);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    // Start with thumbnail
-    setCurrentSrc(thumbnail);
-    setIsLoading(true);
-
-    // Preload thumbnail
-    const thumbnailImg = new Image();
-    thumbnailImg.src = thumbnail;
-
-    thumbnailImg.onload = () => {
-      setCurrentSrc(thumbnail);
-      setIsLoading(false);
-    };
-
-    // Only load full resolution when thumbnail is loaded (for modal)
-    // For gallery, we stick with thumbnails
-
-    return () => {
-      thumbnailImg.onload = null;
-    };
-  }, [thumbnail, src]);
-
-  const handleLoad = () => {
-    if (onLoad) onLoad();
-  };
+/** A lazily loaded thumbnail that fades in over a placeholder of fixed height. */
+export function ProgressiveImage({ thumbnail, alt, className }: ProgressiveImageProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   return (
-    <div className="relative overflow-hidden">
-      {/* Loading skeleton */}
-      {isLoading && (
-        <div className="absolute inset-0 animate-pulse bg-muted" />
-      )}
-
-      {/* Image with blur effect while loading */}
+    <div className={cn('relative overflow-hidden bg-muted', !loaded && 'min-h-44')}>
+      {!loaded && !failed && <div className="absolute inset-0 animate-pulse bg-muted" />}
+      {failed && <p className="absolute inset-0 grid place-items-center text-xs text-muted-foreground">Preview unavailable</p>}
       <img
-        src={currentSrc}
+        src={thumbnail}
         alt={alt}
         loading="lazy"
         decoding="async"
-        onLoad={handleLoad}
-        className={cn(
-          'w-full h-auto transition-all duration-500',
-          isLoading ? 'opacity-0 scale-95 blur-lg' : 'opacity-100 scale-100 blur-0',
-          className
-        )}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        className={cn('block h-auto w-full transition-[opacity,transform] duration-500', loaded ? 'opacity-100' : 'opacity-0', className)}
       />
     </div>
   );

@@ -26,3 +26,7 @@ export function isDefaultEngine(engineId: string): boolean {
 export function findDefaultEngine(engineId: string): Engine | undefined {
   return DEFAULT_ENGINES.find((engine) => engine.id === engineId);
 }
+
+export function avatarFor(engine: Engine): string {
+  return engine.avatarUrl || `https://github.com/${engine.repoOwner}.png?size=80`;
+}

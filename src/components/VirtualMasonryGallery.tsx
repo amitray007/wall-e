@@ -1,155 +1,89 @@
-import { useRef, useEffect, useState, useMemo } from 'react';
-import type { WallpaperImage, ThumbnailSize } from '../types';
-import { Download, Maximize2 } from 'lucide-react';
-import { Button } from './Button';
+import { useEffect, useMemo, useState } from 'react';
+import { Download, Heart } from 'lucide-react';
+import type { ThumbnailSize, WallpaperImage } from '../types';
 import { ProgressiveImage } from './ProgressiveImage';
+import { getColumnCount } from '../lib/gallery-layout';
+import { fileExtension, formatBytes } from '../lib/filters';
+import { cn } from '../lib/utils';
+import { ui } from '../lib/ui';
 
-interface VirtualMasonryGalleryProps {
-  images: WallpaperImage[];
+export interface GalleryActions {
   onImageClick: (image: WallpaperImage) => void;
   onDownload: (image: WallpaperImage) => void;
-  thumbnailSize?: ThumbnailSize;
+  isSaved: (image: WallpaperImage) => boolean;
+  onToggleSaved: (image: WallpaperImage) => void;
 }
 
-// Helper to get number of columns based on screen width and thumbnail size
-function getColumnCount(thumbnailSize: ThumbnailSize = 'medium'): number {
-  const width = window.innerWidth;
-
-  // Multipliers for different thumbnail sizes
-  const sizeMultiplier = {
-    small: 1.5,   // More columns (denser)
-    medium: 1,    // Normal
-    large: 0.67   // Fewer columns (larger images)
-  };
-
-  const multiplier = sizeMultiplier[thumbnailSize];
-
-  if (width >= 1536) return Math.max(1, Math.round(5 * multiplier)); // 2xl: 7/5/3
-  if (width >= 1280) return Math.max(1, Math.round(4 * multiplier)); // xl: 6/4/3
-  if (width >= 1024) return Math.max(1, Math.round(3 * multiplier)); // lg: 4/3/2
-  if (width >= 640) return Math.max(1, Math.round(2 * multiplier));  // sm: 3/2/1
-  return 1; // xs: always 1
+interface VirtualMasonryGalleryProps extends GalleryActions {
+  images: WallpaperImage[];
+  thumbnailSize: ThumbnailSize;
 }
 
-export function VirtualMasonryGallery({ images, onImageClick, onDownload, thumbnailSize = 'medium' }: VirtualMasonryGalleryProps) {
-  const observerRef = useRef<IntersectionObserver | null>(null);
+function useColumnCount(thumbnailSize: ThumbnailSize): number {
   const [columns, setColumns] = useState(() => getColumnCount(thumbnailSize));
-
-  // Update columns when thumbnail size or window size changes
   useEffect(() => {
-    const handleResize = () => setColumns(getColumnCount(thumbnailSize));
-    handleResize(); // Update immediately
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const update = () => setColumns(getColumnCount(thumbnailSize));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, [thumbnailSize]);
+  return columns;
+}
 
-  useEffect(() => {
-    // Set up intersection observer for lazy loading
-    observerRef.current = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const img = entry.target as HTMLImageElement;
-            if (img.dataset.src) {
-              img.src = img.dataset.src;
-              observerRef.current?.unobserve(img);
-            }
-          }
-        });
-      },
-      {
-        rootMargin: '200px',
-        threshold: 0.01
-      }
-    );
+const roundButton = `${ui.focus} pointer-events-auto grid h-9 w-9 place-items-center rounded-full bg-white/90 text-zinc-900 transition hover:scale-105 hover:bg-white`;
 
-    return () => {
-      observerRef.current?.disconnect();
-    };
-  }, []);
-
-  // Distribute images into columns maintaining order
-  const columnedImages = useMemo(() => {
-    const cols: WallpaperImage[][] = Array.from({ length: columns }, () => []);
-    images.forEach((image, index) => {
-      cols[index % columns].push(image);
-    });
-    return cols;
-  }, [images, columns]);
-
-  const handleDownloadClick = (e: React.MouseEvent, image: WallpaperImage) => {
-    e.stopPropagation();
-    onDownload(image);
-  };
-
-  const renderImage = (image: WallpaperImage, index: number) => (
-    <div
-      key={`${image.path}-${index}`}
-      className="mb-4 group relative cursor-pointer"
-      onClick={() => onImageClick(image)}
-    >
-      <div className="relative overflow-hidden rounded-lg bg-muted">
-        {/* Progressive Image with thumbnail */}
-        <ProgressiveImage
-          src={image.url}
-          thumbnail={image.thumbnailUrl}
-          alt={image.name}
-          className="group-hover:scale-105"
-        />
-
-        {/* Overlay on hover */}
-        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3">
-          {/* Top info */}
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <p className="text-white text-xs font-medium truncate">
-                {image.name}
-              </p>
-              <p className="text-white/70 text-xs capitalize">
-                {image.category}
-              </p>
-            </div>
-          </div>
-
-          {/* Bottom actions */}
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              mobileSize="touch"
-              className="bg-white/10 hover:bg-white/20 text-white"
-              onClick={(e) => {
-                e.stopPropagation();
-                onImageClick(image);
-              }}
-              title="View fullscreen"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              mobileSize="touch"
-              className="bg-white/10 hover:bg-white/20 text-white"
-              onClick={(e) => handleDownloadClick(e, image)}
-              title="Download"
-            >
-              <Download className="w-4 h-4" />
-            </Button>
-          </div>
+function Pin({ image, actions }: { image: WallpaperImage; actions: GalleryActions }) {
+  const saved = actions.isSaved(image);
+  return (
+    <div className="pin group relative overflow-hidden rounded-2xl bg-muted">
+      <ProgressiveImage thumbnail={image.thumbnailUrl} alt={image.name} />
+      <button
+        type="button"
+        onClick={() => actions.onImageClick(image)}
+        aria-label={`Open ${image.name}`}
+        className={`${ui.focus} absolute inset-0 cursor-zoom-in bg-black/0 transition-colors group-hover:bg-black/25`}
+      />
+      <div className="pin-overlay pointer-events-none absolute inset-0 flex flex-col justify-between p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => actions.onToggleSaved(image)}
+            aria-pressed={saved}
+            aria-label={saved ? `Remove ${image.name} from saved` : `Save ${image.name}`}
+            className={cn(roundButton, 'pin-save', saved && 'bg-red-500 text-white hover:bg-red-500')}
+          >
+            <Heart className={cn('w-4 h-4', saved && 'fill-current')} />
+          </button>
+          <button type="button" onClick={() => actions.onDownload(image)} aria-label={`Download ${image.name}`} className={cn(roundButton, 'pin-hover-only')}>
+            <Download className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="pin-hover-only flex items-end justify-between gap-2 text-white">
+          <span className="truncate text-[13px] font-semibold drop-shadow">{image.name.replace(/\.[^.]+$/, '')}</span>
+          <span className="shrink-0 rounded-full bg-black/55 px-2 py-1 font-mono text-[10.5px] leading-none backdrop-blur">
+            {fileExtension(image).toUpperCase()} · {formatBytes(image.size)}
+          </span>
         </div>
       </div>
     </div>
   );
+}
+
+/** Masonry columns filled round-robin, so appending a page never reshuffles what is on screen. */
+export function VirtualMasonryGallery({ images, thumbnailSize, ...actions }: VirtualMasonryGalleryProps) {
+  const columns = useColumnCount(thumbnailSize);
+
+  const columnedImages = useMemo(() => {
+    const cols: WallpaperImage[][] = Array.from({ length: columns }, () => []);
+    images.forEach((image, index) => cols[index % columns].push(image));
+    return cols;
+  }, [images, columns]);
 
   return (
-    <div className="flex gap-4 p-4">
-      {columnedImages.map((columnImages, columnIndex) => (
-        <div
-          key={columnIndex}
-          className="flex-1 flex flex-col"
-        >
-          {columnImages.map((image, imageIndex) => renderImage(image, imageIndex))}
+    <div className="flex items-start gap-2.5 sm:gap-4">
+      {columnedImages.map((column, columnIndex) => (
+        <div key={columnIndex} className="flex min-w-0 flex-1 flex-col gap-2.5 sm:gap-4">
+          {column.map((image) => <Pin key={image.path} image={image} actions={actions} />)}
         </div>
       ))}
     </div>

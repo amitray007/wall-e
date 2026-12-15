@@ -21,7 +21,7 @@ const THUMBNAIL_SIZES = {
 /**
  * Generate thumbnail URL using image proxy
  */
-function getThumbnailUrl(
+export function getThumbnailUrl(
   originalUrl: string,
   size: ThumbnailSize = "medium"
 ): string {
