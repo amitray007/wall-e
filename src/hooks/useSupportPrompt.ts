@@ -12,7 +12,7 @@ const MIN_SAVES = 3;
 const COOLDOWN_MS = 45 * DAY_MS;
 /** Two "Not now" answers end the card for good. */
 const MAX_DISMISSALS = 2;
-/** Never right after the page opens, even if a short collection ends on screen. */
+/** A collection that ends on screen right at load is not a pause; wait this long first. */
 const MIN_TIME_ON_PAGE_MS = 20_000;
 /** A short beat after the pause, so the card does not land on the same frame. */
 const SHOW_DELAY_MS = 900;
@@ -66,20 +66,22 @@ export function useSupportPrompt() {
   }, [setState]);
 
 
-  const tryOffer = useCallback((current: SupportState) => {
-    if (!SITE_LINKS.buyMeACoffee || askedThisVisit || !qualifies(current) || performance.now() < MIN_TIME_ON_PAGE_MS) return;
+  const tryOffer = useCallback((current: SupportState, waitForPage: boolean) => {
+    if (!SITE_LINKS.buyMeACoffee || askedThisVisit || !qualifies(current)) return;
+    if (waitForPage && performance.now() < MIN_TIME_ON_PAGE_MS) return;
     setAskedThisVisit(true);
     setState((latest) => ({ ...INITIAL, ...latest, lastShown: Date.now() }));
     window.setTimeout(() => setVisible(true), SHOW_DELAY_MS);
   }, [askedThisVisit, setState]);
 
-  const offer = useCallback(() => tryOffer(state), [tryOffer, state]);
+  /** For pauses that can happen without the visitor doing anything, such as a collection ending on screen. */
+  const offer = useCallback(() => tryOffer(state, true), [tryOffer, state]);
 
   /** Counts a save; from the MIN_SAVES-th save on, a save is itself a moment to ask. */
   const noteSave = useCallback(() => {
     const next = { ...state, saves: state.saves + 1 };
     setState((current) => ({ ...INITIAL, ...current, saves: (current.saves ?? 0) + 1 }));
-    if (next.saves >= MIN_SAVES) tryOffer(next);
+    if (next.saves >= MIN_SAVES) tryOffer(next, false);
   }, [state, setState, tryOffer]);
 
   const dismiss = useCallback(() => {
