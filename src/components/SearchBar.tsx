@@ -1,6 +1,5 @@
+import { useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
-import { Input } from './Input';
-import { Button } from './Button';
 
 interface SearchBarProps {
   value: string;
@@ -8,28 +7,43 @@ interface SearchBarProps {
   placeholder?: string;
 }
 
-export function SearchBar({ value, onChange, placeholder = 'Search wallpapers...' }: SearchBarProps) {
+export function SearchBar({ value, onChange, placeholder = 'Search wallpapers' }: SearchBarProps) {
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const focusOnShortcut = (event: KeyboardEvent) => {
+      const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+      if ((event.key === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) {
+        event.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }
+    };
+    document.addEventListener('keydown', focusOnShortcut);
+    return () => document.removeEventListener('keydown', focusOnShortcut);
+  }, []);
+
   return (
-    <div className="relative flex items-center">
-      <Search className="absolute left-3 w-4 h-4 text-muted-foreground pointer-events-none" />
-      <Input
-        type="text"
-        placeholder={placeholder}
+    <label className="flex h-10 w-full items-center gap-2 rounded-full border border-transparent bg-muted px-3.5 transition-colors focus-within:border-border focus-within:bg-card">
+      <Search className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <input
+        ref={input}
+        type="search"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="pl-10 pr-10"
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => event.key === 'Escape' && onChange('')}
+        placeholder={placeholder}
+        aria-label="Search wallpapers"
+        autoComplete="off"
+        className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
       />
-      {value && (
-        <Button
-          variant="ghost"
-          size="icon"
-          mobileSize="touch"
-          className="absolute right-1"
-          onClick={() => onChange('')}
-        >
-          <X className="w-4 h-4" />
-        </Button>
+      {value ? (
+        <button type="button" onClick={() => onChange('')} className="grid h-6 w-6 place-items-center rounded-full text-muted-foreground hover:bg-background" aria-label="Clear search">
+          <X className="w-3.5 h-3.5" />
+        </button>
+      ) : (
+        <kbd className="hidden rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:block">⌘K</kbd>
       )}
-    </div>
+    </label>
   );
 }

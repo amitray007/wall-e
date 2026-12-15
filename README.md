@@ -91,7 +91,7 @@ wall-e-gallery/
 │   ├── components/       # React components
 │   │   ├── Button.tsx
 │   │   ├── Input.tsx
-│   │   ├── Sidebar.tsx
+│   │   ├── TopBar.tsx
 │   │   ├── SearchBar.tsx
 │   │   ├── MasonryGallery.tsx
 │   │   ├── ImageModal.tsx

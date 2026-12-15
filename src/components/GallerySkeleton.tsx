@@ -1,53 +1,16 @@
-import { useState, useEffect } from 'react';
 import type { ThumbnailSize } from '../types';
-import { ImageCardSkeleton } from './ImageCardSkeleton';
+import { getColumnCount } from '../lib/gallery-layout';
 
-interface GallerySkeletonProps {
-  count?: number;
-  thumbnailSize?: ThumbnailSize;
-}
+const HEIGHTS = ['h-48', 'h-72', 'h-56', 'h-40', 'h-64', 'h-52'];
 
-// Helper to get number of columns based on screen width and thumbnail size
-function getColumnCount(thumbnailSize: ThumbnailSize = 'medium'): number {
-  const width = window.innerWidth;
-
-  const sizeMultiplier = {
-    small: 1.5,
-    medium: 1,
-    large: 0.67
-  };
-
-  const multiplier = sizeMultiplier[thumbnailSize];
-
-  if (width >= 1536) return Math.max(1, Math.round(5 * multiplier));
-  if (width >= 1280) return Math.max(1, Math.round(4 * multiplier));
-  if (width >= 1024) return Math.max(1, Math.round(3 * multiplier));
-  if (width >= 640) return Math.max(1, Math.round(2 * multiplier));
-  return 1;
-}
-
-export function GallerySkeleton({ count = 12, thumbnailSize = 'medium' }: GallerySkeletonProps) {
-  const [columns, setColumns] = useState(() => getColumnCount(thumbnailSize));
-
-  useEffect(() => {
-    const handleResize = () => setColumns(getColumnCount(thumbnailSize));
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [thumbnailSize]);
-
-  // Distribute skeletons into columns
-  const columnedSkeletons: number[][] = Array.from({ length: columns }, () => []);
-  for (let i = 0; i < count; i++) {
-    columnedSkeletons[i % columns].push(i);
-  }
-
+export function GallerySkeleton({ count = 12, thumbnailSize = 'medium' }: { count?: number; thumbnailSize?: ThumbnailSize }) {
+  const columns = getColumnCount(thumbnailSize);
   return (
-    <div className="flex gap-4 p-4">
-      {columnedSkeletons.map((columnItems, columnIndex) => (
-        <div key={columnIndex} className="flex-1 flex flex-col">
-          {columnItems.map((index) => (
-            <ImageCardSkeleton key={index} />
+    <div className="mx-auto flex max-w-[1920px] items-start gap-2.5 px-4 pt-5 sm:gap-4 sm:px-6" aria-label="Loading wallpapers">
+      {Array.from({ length: columns }, (_, column) => (
+        <div key={column} className="flex flex-1 flex-col gap-2.5 sm:gap-4">
+          {Array.from({ length: Math.ceil(count / columns) }, (_, row) => (
+            <div key={row} className={`${HEIGHTS[(column + row * 2) % HEIGHTS.length]} animate-pulse rounded-2xl bg-muted`} />
           ))}
         </div>
       ))}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import type { Engine } from '../types';
 import {
@@ -10,7 +10,6 @@ import {
   getActiveEngine as getActiveEngineFromStorage
 } from '../lib/engine-storage';
 import { fetchBranchSHA, clearEngineCache, fetchUserAvatar } from '../lib/github-api';
-import { cleanupStaleExpandedCategories } from '../hooks/useExpandedCategories';
 import { hasEngineInUrl } from '../lib/url-params';
 
 interface EngineContextValue {
@@ -44,12 +43,6 @@ export function EngineProvider({ children }: EngineProviderProps) {
   // Track if we're waiting for a URL engine to be resolved
   // This is set synchronously on mount if URL has engine params
   const [isWaitingForUrlEngine, setIsWaitingForUrlEngine] = useState(() => hasEngineInUrl());
-
-  // Clean up stale expanded categories on mount
-  useEffect(() => {
-    const engineIds = allEngines.map(e => e.id);
-    cleanupStaleExpandedCategories(engineIds);
-  }, []); // Only run once on mount
 
   const refreshEngines = useCallback(() => {
     const updated = getActiveEngineFromStorage();

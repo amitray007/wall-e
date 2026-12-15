@@ -128,14 +128,22 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 ### Component Architecture
 
 #### Core Layout
-- **App.tsx** - Main orchestrator, manages state and data flow
-- **Sidebar.tsx** - Category navigation + theme toggle
-- **VirtualMasonryGallery.tsx** - Main gallery view (thumbnails only)
-- **OptimizedImageModal.tsx** - Full-screen preview (loads full res on demand)
+- **App.tsx** - Main orchestrator: data loading, the filter pipeline (scope → search → filters → sort), and which state to show
+- **TopBar.tsx** - Brand, `RepoSwitcher`, search (⌘K or `/`), social links, optional Buy Me a Coffee button, theme toggle; `CategoryChips` render inside it
+- **FilterBar.tsx** / **FilterSheet.tsx** - Title, count, Clear all, File type and File size filters with live counts, sort, tile size; the sheet is the phone layout
+- **WallpaperFeed.tsx** - Splits the feed into 60-image masonry segments and places `DiscoveryBand` suggestions between them
+- **VirtualMasonryGallery.tsx** - Pinterest-style tiles (thumbnails only) with save and download
+- **FeedStates.tsx** - Context-aware endings and empty states (no results, nothing saved, empty repo, load error, rate limit) built on `StatePanel`
+- **OptimizedImageModal.tsx** - Full-screen preview: arrow keys and swipe, save (S), copy link, more-in-category strip; loads full res on demand
+- **InlineNotice.tsx** - In-flow banners for a repo opened from a link and for a low rate limit
 
 #### State Management
 - **useTheme** (`src/hooks/useTheme.ts`) - Dark/light mode with localStorage persistence
 - **useInfiniteScroll** (`src/hooks/useInfiniteScroll.ts`) - Pagination logic, 20 images per page
+- **useSaved** (`src/hooks/useSaved.ts`) - Hearted wallpapers in localStorage (`savedWallpapers`), across collections
+- **useStoredState** (`src/hooks/useStoredState.ts`) - localStorage-backed state for thumbnail size, sort and hidden suggestions
+- **useToast** + `ToastProvider` - Short confirmations such as "Saved" and "Link copied"
+- Filter, sort and category helpers are pure functions in `src/lib/filters.ts`
 - Local state in App.tsx - No external state management library
 
 #### Type System
@@ -147,7 +155,9 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 - **Tailwind CSS v3** - Utility-first, configured in `tailwind.config.js`
 - **CSS variables** - Theme colors defined in `src/index.css` (`:root` and `.dark`)
 - **Shadcn-inspired design** - Custom components with `class-variance-authority` for variants
-- **Monospace font** - JetBrains Mono loaded from Google Fonts
+- **Fonts** - Inter for interface text, JetBrains Mono for counts and sizes (Google Fonts)
+- **Shared control styles** - Rounded pills, chips and buttons live in `src/lib/ui.ts`
+- **Isometric stickers** - `src/stickers/` vendors part of fun-isometric (MIT); `StickerArt` lazy-loads them for empty states
 
 ### Key Configuration Files
 
@@ -189,17 +199,18 @@ Excluded folders are configurable per-engine in the engine configuration. Common
 - Initial theme defaults to `'dark'`
 - Stored in localStorage as `'theme'`
 - Applied as class on `<html>` element (`light` or `dark`)
-- Toggle button in Sidebar component
+- Toggle button in the top bar
 
 ## Key Features Implemented
 
 ### Toolbar Controls
-Located in App.tsx header, all preferences persist to localStorage:
-
 1. **Search** - Filters by image name or category (client-side)
-2. **Sort** - 5 options: Default, Name (A→Z), Name (Z→A), Size (Small→Large), Size (Large→Small)
-3. **Grid Size** - 3 thumbnail sizes that adjust both download quality and column count
-4. **Settings** - Opens EnginesModal for engine management
+2. **Filters** - File type and file size; each option shows how many images it would return
+3. **Sort** - Default, Shuffle, Name (A→Z), Name (Z→A), Smallest file, Largest file (persisted)
+4. **Tile size** - 3 thumbnail sizes that adjust both download quality and column count (persisted)
+5. **Collections** - The repo switcher lists engines and opens EnginesModal and the GitHub token settings
+
+Orientation filtering is not available: the GitHub tree API returns no image dimensions.
 
 ### Engine Management UI
 - **Supported Engines** (default): Grid layout, 3 columns, 6 per page with pagination
@@ -215,7 +226,7 @@ Located in App.tsx header, all preferences persist to localStorage:
 
 ### Sorting & Filtering
 All operations happen client-side on cached data:
-- **Category filtering**: Click sidebar categories
+- **Category filtering**: Category chips under the top bar; subcategory chips appear when a category has subfolders
 - **Search**: Real-time text search
 - **Sorting**: Name or file size, ascending or descending
 - **Combined**: All filters work together

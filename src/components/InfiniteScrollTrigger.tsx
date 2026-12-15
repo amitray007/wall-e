@@ -19,13 +19,8 @@ export function InfiniteScrollTrigger({ onIntersect, hasMore }: InfiniteScrollTr
     }
   }, [inView, hasMore, onIntersect]);
 
-  if (!hasMore) {
-    return (
-      <div className="text-center py-8 text-muted-foreground text-sm">
-        No more wallpapers to load
-      </div>
-    );
-  }
+  // The feed ending takes over once everything is loaded.
+  if (!hasMore) return null;
 
   return (
     <div ref={ref} className="flex justify-center py-8">
