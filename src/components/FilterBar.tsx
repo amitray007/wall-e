@@ -1,4 +1,4 @@
-import { ChevronDown, Grid2x2, Grid3x3, Rows2, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, Grid2x2, Grid3x3, Rows2, SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SortOption, ThumbnailSize } from '../types';
 import { FILTER_OPTIONS, SORT_OPTIONS, activeFilterKeys, filterLabel } from '../lib/filters';
@@ -74,7 +74,10 @@ function SortPill({ sort, onSortChange }: Pick<FilterControls, 'sort' | 'onSortC
       align="end"
       trigger={({ open, toggle }) => (
         <button type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} className={cn(ui.pill, open && 'bg-muted')}>
-          <span className="font-normal text-muted-foreground">Sort:</span> {label}
+          <ArrowUpDown className="w-4 h-4 text-muted-foreground sm:hidden" aria-hidden="true" />
+          <span className="hidden font-normal text-muted-foreground sm:inline">Sort:</span>
+          <span className="sr-only sm:hidden">Sort:</span>
+          {label}
           <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
         </button>
       )}

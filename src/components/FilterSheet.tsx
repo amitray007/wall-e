@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import type { ReactNode } from 'react';
-import { FILTER_OPTIONS, NO_FILTERS, SORT_OPTIONS } from '../lib/filters';
+import { X } from 'lucide-react';
+import { FILTER_OPTIONS } from '../lib/filters';
 import type { FilterKey } from '../lib/filters';
 import type { FilterControls } from './FilterBar';
 import { cn } from '../lib/utils';
@@ -11,19 +11,15 @@ interface FilterSheetProps extends FilterControls {
   onClose: () => void;
 }
 
-const option = `${ui.focus} inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ring-border disabled:opacity-40`;
+const tile = cn(
+  ui.focus,
+  'flex h-14 flex-col items-start justify-center gap-0.5 rounded-xl px-3.5 text-left ring-1 ring-inset ring-border transition-colors',
+  'active:bg-foreground/[0.06] disabled:opacity-40'
+);
+const tileOn = 'bg-foreground/[0.06] ring-2 ring-foreground';
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="border-t border-border py-4">
-      <h3 className="mb-2.5 text-sm font-semibold">{title}</h3>
-      <div className="flex flex-wrap gap-2">{children}</div>
-    </div>
-  );
-}
-
-/** Phone layout for the filter toolbar: every option visible in one bottom sheet. */
-export function FilterSheet({ resultCount, onClose, ...controls }: FilterSheetProps) {
+/** Phone layout for the filters: each option is a tile with its result count. Sort stays in the toolbar. */
+export function FilterSheet({ resultCount, onClose, filters, onFilterChange, facetCount }: FilterSheetProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
@@ -34,59 +30,58 @@ export function FilterSheet({ resultCount, onClose, ...controls }: FilterSheetPr
     };
   }, [onClose]);
 
-  const reset = () => {
-    (Object.keys(NO_FILTERS) as FilterKey[]).forEach((key) => controls.onFilterChange(key, 'any'));
-    controls.onSortChange('default');
-  };
+  const keys = Object.keys(FILTER_OPTIONS) as FilterKey[];
+  const hasFilters = keys.some((key) => filters[key] !== 'any');
 
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-black/45 animate-in-fade" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50 animate-in-fade" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label="Filters" className="absolute inset-x-0 bottom-0 flex max-h-[86vh] flex-col rounded-t-3xl bg-card shadow-2xl animate-in-sheet">
-        <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-border" />
-        <div className="flex items-center justify-between px-5 pt-2 pb-3">
-          <h2 className="text-lg font-semibold">Filters</h2>
-          <button type="button" onClick={reset} className={ui.textLink}>Reset</button>
+        <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border" aria-hidden="true" />
+        <div className="flex items-center gap-2 px-5 pb-2 pt-2">
+          <h2 className="flex-1 text-lg font-semibold">Filters</h2>
+          <button
+            type="button"
+            onClick={() => keys.forEach((key) => onFilterChange(key, 'any'))}
+            disabled={!hasFilters}
+            className={cn(ui.focus, 'h-9 rounded-full px-3 text-sm font-medium text-muted-foreground disabled:opacity-40 enabled:hover:text-foreground')}
+          >
+            Reset
+          </button>
+          <button type="button" onClick={onClose} className={cn(ui.icon, '-mr-2')} aria-label="Close filters">
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <div className="overflow-y-auto px-5">
-          {(Object.keys(FILTER_OPTIONS) as FilterKey[]).map((key) => (
-            <Group key={key} title={FILTER_OPTIONS[key].label}>
-              {FILTER_OPTIONS[key].options.map((item) => {
-                const count = controls.facetCount(key, item.value);
-                const active = controls.filters[key] === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    disabled={item.value !== 'any' && count === 0}
-                    onClick={() => controls.onFilterChange(key, item.value)}
-                    className={cn(option, active && ui.pillOn)}
-                  >
-                    {item.label}
-                    <span className={cn('font-mono text-[11px]', active ? 'opacity-60' : 'text-muted-foreground')}>{count}</span>
-                  </button>
-                );
-              })}
-            </Group>
+
+        <div className="space-y-5 overflow-y-auto px-5 pb-5 pt-1">
+          {keys.map((key) => (
+            <section key={key} role="radiogroup" aria-label={FILTER_OPTIONS[key].label}>
+              <h3 className="mb-2 text-xs font-medium text-muted-foreground">{FILTER_OPTIONS[key].label}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {FILTER_OPTIONS[key].options.map((item) => {
+                  const count = facetCount(key, item.value);
+                  const active = filters[key] === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={item.value !== 'any' && count === 0}
+                      onClick={() => onFilterChange(key, item.value)}
+                      className={cn(tile, active && tileOn)}
+                    >
+                      <span className="text-sm font-medium">{item.label}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{count.toLocaleString()}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           ))}
-          <Group title="Sort by">
-            {SORT_OPTIONS.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                role="radio"
-                aria-checked={controls.sort === item.value}
-                onClick={() => controls.onSortChange(item.value)}
-                className={cn(option, controls.sort === item.value && ui.pillOn)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </Group>
         </div>
-        <div className="border-t border-border px-5 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+
+        <div className="border-t border-border px-5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
           <button type="button" onClick={onClose} className={`${ui.solid} h-11 w-full`}>
             Show {resultCount.toLocaleString()} {resultCount === 1 ? 'wallpaper' : 'wallpapers'}
           </button>
