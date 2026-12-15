@@ -8,7 +8,7 @@ export function SiteFooter() {
       <div className="flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-border pt-6">
         <span>
           Made by{' '}
-          <a href={SITE_LINKS.authorGitHub} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">
+          <a href={SITE_LINKS.authorX} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">
             {SITE_LINKS.authorHandle}
           </a>
         </span>
