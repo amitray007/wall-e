@@ -46,7 +46,7 @@ Uses Caddy as web server (configured in `Caddyfile`). Exposes port 80.
 The app supports multiple wallpaper sources called "engines". Each engine represents a different GitHub repository:
 
 **Engine Storage:**
-- **Default engines**: Stored in `src/data/default-engines.json` (3 built-in repositories)
+- **Default engines**: Stored in `src/data/default-engines.json` (15 built-in repositories; the first is the default, and the order is the order people see)
 - **Custom engines**: User-added, stored in localStorage under `'wallpaper-engines'`
 - **Active engine**: Tracked in localStorage under engine metadata
 
