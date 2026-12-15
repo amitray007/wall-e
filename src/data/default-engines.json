@@ -12,6 +12,78 @@
     "avatarUrl": "https://github.com/dharmx.png"
   },
   {
+    "id": "sleepycathey-cozypixels",
+    "name": "SleepyCatHey/CozyPixels",
+    "repoOwner": "SleepyCatHey",
+    "repoName": "CozyPixels",
+    "branch": "main",
+    "treeSha": "fff072afbdef4b6effc917bcdf44b4b0776ffff8",
+    "excludedFolders": [],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/SleepyCatHey.png"
+  },
+  {
+    "id": "angeljumbo-gruvbox-wallpapers",
+    "name": "AngelJumbo/gruvbox-wallpapers",
+    "repoOwner": "AngelJumbo",
+    "repoName": "gruvbox-wallpapers",
+    "branch": "main",
+    "treeSha": "a403bfce623a28ee3c2ead4e33f2f747a6bdaedc",
+    "excludedFolders": [".github"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/AngelJumbo.png"
+  },
+  {
+    "id": "vyrx-dev-wallpapers",
+    "name": "vyrx-dev/Wallpapers",
+    "repoOwner": "vyrx-dev",
+    "repoName": "Wallpapers",
+    "branch": "master",
+    "treeSha": "53e29b35fc242370e13f7dc1413ac8f5054e391e",
+    "excludedFolders": [".github"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/vyrx-dev.png"
+  },
+  {
+    "id": "frenzyexists-wallpapers",
+    "name": "FrenzyExists/wallpapers",
+    "repoOwner": "FrenzyExists",
+    "repoName": "wallpapers",
+    "branch": "main",
+    "treeSha": "58db85af2bee1fbeb8ec48d60133f86952e833f7",
+    "excludedFolders": [".github", "Shitpost"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/FrenzyExists.png"
+  },
+  {
+    "id": "orangci-walls-catppuccin-mocha",
+    "name": "orangci/walls-catppuccin-mocha",
+    "repoOwner": "orangci",
+    "repoName": "walls-catppuccin-mocha",
+    "branch": "master",
+    "treeSha": "7bfdf10d16ad3a689f9f0cf3a0930da3d1a245a8",
+    "excludedFolders": [".github"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/orangci.png"
+  },
+  {
+    "id": "jakoolit-wallpaper-bank",
+    "name": "JaKooLit/Wallpaper-Bank",
+    "repoOwner": "JaKooLit",
+    "repoName": "Wallpaper-Bank",
+    "branch": "main",
+    "treeSha": "9ebd4d3226ff904453e49aaf98ca9f6b9a83a2cc",
+    "excludedFolders": [".github"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/JaKooLit.png"
+  },
+  {
     "id": "mylinuxforwork-wallpaper",
     "name": "mylinuxforwork/wallpaper",
     "repoOwner": "mylinuxforwork",
@@ -22,6 +94,30 @@
     "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
     "isDefault": true,
     "avatarUrl": "https://github.com/mylinuxforwork.png"
+  },
+  {
+    "id": "linuxdotexe-nordic-wallpapers",
+    "name": "linuxdotexe/nordic-wallpapers",
+    "repoOwner": "linuxdotexe",
+    "repoName": "nordic-wallpapers",
+    "branch": "master",
+    "treeSha": "7a8e3bcabafbefd1c5b19229841b9bf377a4b765",
+    "excludedFolders": [".github"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/linuxdotexe.png"
+  },
+  {
+    "id": "makccr-wallpapers",
+    "name": "makccr/wallpapers",
+    "repoOwner": "makccr",
+    "repoName": "wallpapers",
+    "branch": "master",
+    "treeSha": "9f1efa28b9b06d3770b2c040f12e2bf82337f162",
+    "excludedFolders": [".github"],
+    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
+    "isDefault": true,
+    "avatarUrl": "https://github.com/makccr.png"
   },
   {
     "id": "d3ext-aesthetic-wallpapers",
@@ -48,18 +144,6 @@
     "avatarUrl": "https://github.com/anotherhadi.png"
   },
   {
-    "id": "jakoolit-wallpaper-bank",
-    "name": "JaKooLit/Wallpaper-Bank",
-    "repoOwner": "JaKooLit",
-    "repoName": "Wallpaper-Bank",
-    "branch": "main",
-    "treeSha": "9ebd4d3226ff904453e49aaf98ca9f6b9a83a2cc",
-    "excludedFolders": [".github"],
-    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
-    "isDefault": true,
-    "avatarUrl": "https://github.com/JaKooLit.png"
-  },
-  {
     "id": "amtoine-wallpapers",
     "name": "amtoine/wallpapers",
     "repoOwner": "amtoine",
@@ -70,18 +154,6 @@
     "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
     "isDefault": true,
     "avatarUrl": "https://github.com/amtoine.png"
-  },
-  {
-    "id": "vinceliuice-whitesur-wallpapers",
-    "name": "vinceliuice/WhiteSur-wallpapers",
-    "repoOwner": "vinceliuice",
-    "repoName": "WhiteSur-wallpapers",
-    "branch": "main",
-    "treeSha": "5c1d7ca20b8de0a7efe443792c19e49277262e02",
-    "excludedFolders": [".github"],
-    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
-    "isDefault": true,
-    "avatarUrl": "https://github.com/vinceliuice.png"
   },
   {
     "id": "rose-pine-wallpapers",
@@ -96,27 +168,15 @@
     "avatarUrl": "https://github.com/rose-pine.png"
   },
   {
-    "id": "makccr-wallpapers",
-    "name": "makccr/wallpapers",
-    "repoOwner": "makccr",
-    "repoName": "wallpapers",
-    "branch": "master",
-    "treeSha": "9f1efa28b9b06d3770b2c040f12e2bf82337f162",
+    "id": "vinceliuice-whitesur-wallpapers",
+    "name": "vinceliuice/WhiteSur-wallpapers",
+    "repoOwner": "vinceliuice",
+    "repoName": "WhiteSur-wallpapers",
+    "branch": "main",
+    "treeSha": "5c1d7ca20b8de0a7efe443792c19e49277262e02",
     "excludedFolders": [".github"],
     "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
     "isDefault": true,
-    "avatarUrl": "https://github.com/makccr.png"
-  },
-  {
-    "id": "sleepycathey-cozypixels",
-    "name": "SleepyCatHey/CozyPixels",
-    "repoOwner": "SleepyCatHey",
-    "repoName": "CozyPixels",
-    "branch": "main",
-    "treeSha": "fff072afbdef4b6effc917bcdf44b4b0776ffff8",
-    "excludedFolders": [],
-    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
-    "isDefault": true,
-    "avatarUrl": "https://github.com/SleepyCatHey.png"
+    "avatarUrl": "https://github.com/vinceliuice.png"
   }
 ]
