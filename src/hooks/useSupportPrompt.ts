@@ -1,45 +1,92 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useStoredState } from './useStoredState';
 import { SITE_LINKS } from '../lib/links';
 
-/** Downloads before the first ask. */
-const ASK_AFTER_DOWNLOADS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SNOOZE_MS = 30 * DAY_MS;
-const AFTER_SUPPORT_MS = 180 * DAY_MS;
-/** Wait after a download so the ask does not compete with the browser's download UI. */
-const SHOW_DELAY_MS = 1200;
+
+/** Who sees the card: people who came back on a few days and got something out of it. */
+const MIN_VISIT_DAYS = 3;
+const MIN_DOWNLOADS = 2;
+const MIN_SAVES = 3;
+/** How often: once per visit, never within this many days of the last time. */
+const COOLDOWN_MS = 45 * DAY_MS;
+/** Two "Not now" answers end the card for good. */
+const MAX_DISMISSALS = 2;
+/** Never right after the page opens, even if a short collection ends on screen. */
+const MIN_TIME_ON_PAGE_MS = 20_000;
+/** A short beat after the pause, so the card does not land on the same frame. */
+const SHOW_DELAY_MS = 700;
 
 interface SupportState {
+  visitDays: number;
+  lastVisitDay: string;
   downloads: number;
-  hiddenUntil: number;
+  saves: number;
+  dismissals: number;
+  lastShown: number;
+  supported: boolean;
+}
+
+const INITIAL: SupportState = { visitDays: 0, lastVisitDay: '', downloads: 0, saves: 0, dismissals: 0, lastShown: 0, supported: false };
+
+function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+}
+
+function qualifies(state: SupportState): boolean {
+  return !state.supported
+    && state.dismissals < MAX_DISMISSALS
+    && state.visitDays >= MIN_VISIT_DAYS
+    && (state.downloads >= MIN_DOWNLOADS || state.saves >= MIN_SAVES)
+    && Date.now() - state.lastShown >= COOLDOWN_MS;
 }
 
 /**
- * A one-card ask for support, shown after a few downloads.
- * "Not now" hides it for 30 days; opening the support page hides it for 180 days.
+ * Decides when to ask for support. The app reports downloads and saves, and calls
+ * `offer` at a natural pause (closing the viewer after a download, reaching the end
+ * of a collection). The card shows only when every rule above allows it.
  */
 export function useSupportPrompt() {
-  const [state, setState] = useStoredState<SupportState>('supportPrompt', { downloads: 0, hiddenUntil: 0 });
+  const [stored, setState] = useStoredState<SupportState>('supportPrompt', INITIAL);
+  // Older builds stored a different shape; fill in anything missing.
+  const state: SupportState = { ...INITIAL, ...stored };
   const [visible, setVisible] = useState(false);
+  const [askedThisVisit, setAskedThisVisit] = useState(false);
 
-  const noteDownload = useCallback(() => {
-    if (!SITE_LINKS.buyMeACoffee) return;
-    setState((current) => ({ ...current, downloads: current.downloads + 1 }));
-    if (state.downloads + 1 >= ASK_AFTER_DOWNLOADS && Date.now() >= state.hiddenUntil) {
-      window.setTimeout(() => setVisible(true), SHOW_DELAY_MS);
-    }
-  }, [state, setState]);
-
-  const hideFor = useCallback((ms: number) => {
-    setVisible(false);
-    setState((current) => ({ ...current, hiddenUntil: Date.now() + ms }));
+  useEffect(() => {
+    const day = today();
+    setState((current) => {
+      const merged = { ...INITIAL, ...current };
+      return merged.lastVisitDay === day ? merged : { ...merged, visitDays: merged.visitDays + 1, lastVisitDay: day };
+    });
   }, [setState]);
 
-  return {
-    visible,
-    noteDownload,
-    snooze: () => hideFor(SNOOZE_MS),
-    supported: () => hideFor(AFTER_SUPPORT_MS),
-  };
+  const noteDownload = useCallback(() => {
+    setState((current) => ({ ...INITIAL, ...current, downloads: (current.downloads ?? 0) + 1 }));
+  }, [setState]);
+
+  const noteSave = useCallback(() => {
+    setState((current) => ({ ...INITIAL, ...current, saves: (current.saves ?? 0) + 1 }));
+  }, [setState]);
+
+  const canAsk = Boolean(SITE_LINKS.buyMeACoffee) && !askedThisVisit && qualifies(state);
+  const offer = useCallback(() => {
+    if (!canAsk || performance.now() < MIN_TIME_ON_PAGE_MS) return;
+    setAskedThisVisit(true);
+    setState((current) => ({ ...INITIAL, ...current, lastShown: Date.now() }));
+    window.setTimeout(() => setVisible(true), SHOW_DELAY_MS);
+  }, [canAsk, setState]);
+
+  const dismiss = useCallback(() => {
+    setVisible(false);
+    setState((current) => ({ ...INITIAL, ...current, dismissals: (current.dismissals ?? 0) + 1 }));
+  }, [setState]);
+
+  const supported = useCallback(() => {
+    setVisible(false);
+    setState((current) => ({ ...INITIAL, ...current, supported: true }));
+  }, [setState]);
+
+  return { visible, noteDownload, noteSave, offer, dismiss, supported };
 }

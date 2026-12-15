@@ -29,6 +29,7 @@ import { WallpaperFeed } from './components/WallpaperFeed';
 import { useMeasuredImages } from './hooks/useMeasuredImages';
 import { useSupportPrompt } from './hooks/useSupportPrompt';
 import { SupportPrompt } from './components/SupportPrompt';
+import { WhenVisible } from './components/WhenVisible';
 import { DiscoveryBand } from './components/DiscoveryBand';
 import { AddRepoCard, CategoryCard, RepoCard } from './components/CollectionCards';
 import { avatarFor } from './lib/engines';
@@ -264,16 +265,22 @@ function App() {
     else setFilters((current) => ({ ...current, [key]: 'any' }));
   };
 
-  const handleToggleSaved = useCallback((image: WallpaperImage) => {
-    toast(toggleSaved(image) ? 'Saved' : 'Removed');
-  }, [toggleSaved, toast]);
-
   const support = useSupportPrompt();
-  const { noteDownload } = support;
+  const { noteDownload, noteSave, offer: offerSupport } = support;
+  // A download in the viewer makes closing it a good moment to ask.
+  const downloadedInViewer = useRef(false);
+
+  const handleToggleSaved = useCallback((image: WallpaperImage) => {
+    const nowSaved = toggleSaved(image);
+    if (nowSaved) noteSave();
+    toast(nowSaved ? 'Saved' : 'Removed');
+  }, [toggleSaved, toast, noteSave]);
+
   const handleDownload = useCallback(async (image: WallpaperImage) => {
     try {
       await downloadImage(image);
       noteDownload();
+      downloadedInViewer.current = true;
     } catch (err) {
       console.error('Download failed:', err);
       toast('Download failed. Try again.');
@@ -295,6 +302,7 @@ function App() {
   );
 
   const openImage = useCallback((image: WallpaperImage) => {
+    downloadedInViewer.current = false;
     setViewer({ images: visible, index: Math.max(0, visible.indexOf(image)) });
   }, [visible]);
 
@@ -424,7 +432,12 @@ function App() {
         />
         {readyImages.length === 0 && <GallerySkeleton thumbnailSize={thumbnailSize} />}
         <InfiniteScrollTrigger onIntersect={fetchMore} hasMore={hasMore || measuring} paused={measuring} />
-        {!hasMore && !measuring && <FeedEnding ctx={feedContext} count={visible.length} />}
+        {!hasMore && !measuring && (
+          <>
+            <FeedEnding ctx={feedContext} count={visible.length} />
+            <WhenVisible onVisible={offerSupport} />
+          </>
+        )}
       </>
     );
   };
@@ -505,7 +518,10 @@ function App() {
             related={relatedTo(viewer.images[viewer.index])}
             onIndexChange={(index) => setViewer((current) => (current ? { ...current, index } : current))}
             onOpenRelated={openRelated}
-            onClose={() => setViewer(null)}
+            onClose={() => {
+              setViewer(null);
+              if (downloadedInViewer.current) offerSupport();
+            }}
             onDownload={handleDownload}
             isSaved={isSaved}
             onToggleSaved={handleToggleSaved}
@@ -515,7 +531,7 @@ function App() {
       )}
 
       {showFilterSheet && <FilterSheet {...filterControls} resultCount={visible.length} onClose={() => setShowFilterSheet(false)} />}
-      {support.visible && !viewer && !showFilterSheet && <SupportPrompt onSupport={support.supported} onDismiss={support.snooze} />}
+      {support.visible && !viewer && !showFilterSheet && <SupportPrompt onSupport={support.supported} onDismiss={support.dismiss} />}
 
       {showEnginesModal && (
         <Suspense fallback={<ModalSkeleton />}>
