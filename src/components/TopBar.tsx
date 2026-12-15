@@ -33,7 +33,7 @@ export function TopBar({ repoSwitcher, search, onSearchChange, searchPlaceholder
         </div>
 
         <div className="flex items-center gap-1.5">
-          <a href={SITE_LINKS.authorGitHub} target="_blank" rel="noopener noreferrer" className={`${ui.icon} hidden md:inline-grid`} aria-label="GitHub profile" title="GitHub">
+          <a href={SITE_LINKS.repo} target="_blank" rel="noopener noreferrer" className={`${ui.icon} hidden md:inline-grid`} aria-label="WALL·E on GitHub" title="WALL·E on GitHub">
             <GitHubIcon className="w-[17px] h-[17px]" />
           </a>
           <a href={SITE_LINKS.authorX} target="_blank" rel="noopener noreferrer" className={`${ui.icon} hidden md:inline-grid`} aria-label="X profile" title="X">
