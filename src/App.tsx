@@ -27,6 +27,8 @@ import type { FilterControls } from './components/FilterBar';
 import { FilterSheet } from './components/FilterSheet';
 import { WallpaperFeed } from './components/WallpaperFeed';
 import { useMeasuredImages } from './hooks/useMeasuredImages';
+import { useSupportPrompt } from './hooks/useSupportPrompt';
+import { SupportPrompt } from './components/SupportPrompt';
 import { DiscoveryBand } from './components/DiscoveryBand';
 import { AddRepoCard, CategoryCard, RepoCard } from './components/CollectionCards';
 import { avatarFor } from './lib/engines';
@@ -266,14 +268,17 @@ function App() {
     toast(toggleSaved(image) ? 'Saved' : 'Removed');
   }, [toggleSaved, toast]);
 
+  const support = useSupportPrompt();
+  const { noteDownload } = support;
   const handleDownload = useCallback(async (image: WallpaperImage) => {
     try {
       await downloadImage(image);
+      noteDownload();
     } catch (err) {
       console.error('Download failed:', err);
       toast('Download failed. Try again.');
     }
-  }, [toast]);
+  }, [toast, noteDownload]);
 
   const handleCopyLink = async (image: WallpaperImage) => {
     try {
@@ -510,6 +515,7 @@ function App() {
       )}
 
       {showFilterSheet && <FilterSheet {...filterControls} resultCount={visible.length} onClose={() => setShowFilterSheet(false)} />}
+      {support.visible && !viewer && !showFilterSheet && <SupportPrompt onSupport={support.supported} onDismiss={support.snooze} />}
 
       {showEnginesModal && (
         <Suspense fallback={<ModalSkeleton />}>
