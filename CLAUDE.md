@@ -121,7 +121,9 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 #### 4. Rendering Strategy
 - **Infinite scroll** (`src/hooks/useInfiniteScroll.ts`) - Loads 20 images per batch
 - **Intersection Observer** - Images load 200px before entering viewport
-- **Flexbox masonry** - Manual round-robin distribution prevents scrambling on new loads
+- **Flexbox masonry** - Each image goes into the shortest column (`useBalancedColumns` in `VirtualMasonryGallery.tsx`), using thumbnail shapes recorded in `src/lib/aspect-ratios.ts`. A placed image keeps its column, so new pages never move what is on screen
+- **Measured pages** - `useMeasuredImages` loads a new page's thumbnails before placing it (at most 1.5 s), and the scroll trigger pauses meanwhile
+- **Even segment ends** - `splitSegments` in `src/lib/gallery-layout.ts` ends each segment where the columns are most even (within the last 10 images); the last tiles of short columns then stretch slightly so the edge above a discovery band is flat
 
 **Result:** 99.5% bandwidth reduction, 90% memory reduction (see PERFORMANCE.md for details)
 
@@ -131,7 +133,7 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 - **App.tsx** - Main orchestrator: data loading, the filter pipeline (scope → search → filters → sort), and which state to show
 - **TopBar.tsx** - Brand, `RepoSwitcher`, search (⌘K or `/`), social links, optional Buy Me a Coffee button, theme toggle; `CategoryChips` render inside it
 - **FilterBar.tsx** / **FilterSheet.tsx** - Title, count, Clear all, File type and File size filters with live counts, sort, tile size; the sheet is the phone layout
-- **WallpaperFeed.tsx** - Splits the feed into 60-image masonry segments and places `DiscoveryBand` suggestions between them
+- **WallpaperFeed.tsx** - Splits the feed into masonry segments of up to 60 images that end on an even edge, and places `DiscoveryBand` suggestions between them
 - **VirtualMasonryGallery.tsx** - Pinterest-style tiles (thumbnails only) with save and download
 - **FeedStates.tsx** - Context-aware endings and empty states (no results, nothing saved, empty repo, load error, rate limit) built on `StatePanel`
 - **OptimizedImageModal.tsx** - Full-screen preview: arrow keys and swipe, save (S), copy link, more-in-category strip; screen-sized preview, neighbours preloaded
@@ -241,7 +243,7 @@ When modifying the app, maintain these performance characteristics:
 4. **Lazy loading** - All images must use `loading="lazy"` attribute
 5. **Memory management** - Clear old engine cache on switch, avoid keeping full-res in state
 6. **Request deduplication** - Prevent concurrent duplicate API calls
-7. **Column distribution** - Use round-robin to prevent scrambling on infinite scroll
+7. **Column distribution** - Place new images in the shortest column and never move placed ones, so infinite scroll does not scramble
 
 See PERFORMANCE.md for detailed optimization documentation.
 

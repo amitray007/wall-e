@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { Download, Heart } from 'lucide-react';
 import type { ThumbnailSize, WallpaperImage } from '../types';
 import { ProgressiveImage } from './ProgressiveImage';
-import { getColumnCount } from '../lib/gallery-layout';
+import { GAP_RATIO } from '../lib/gallery-layout';
+import { useColumnCount } from '../hooks/useColumnCount';
+import { knownRatio, ratioFor, recordRatio } from '../lib/aspect-ratios';
 import { fileExtension, formatBytes } from '../lib/filters';
 import { cn } from '../lib/utils';
 import { ui } from '../lib/ui';
@@ -17,26 +19,38 @@ export interface GalleryActions {
 interface VirtualMasonryGalleryProps extends GalleryActions {
   images: WallpaperImage[];
   thumbnailSize: ThumbnailSize;
+  /** Line up the column bottoms, for a segment with content right below it. */
+  evenEnd?: boolean;
 }
 
-function useColumnCount(thumbnailSize: ThumbnailSize): number {
-  const [columns, setColumns] = useState(() => getColumnCount(thumbnailSize));
-  useEffect(() => {
-    const update = () => setColumns(getColumnCount(thumbnailSize));
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [thumbnailSize]);
-  return columns;
+/** Tiles at the end of each column that may grow to line up the bottoms. */
+const GROW_TILES = 3;
+/** Most a growing tile may stretch, as a share of column width, before the segment stays ragged. */
+const MAX_GROW = 0.3;
+
+/** Whether the column ends can be lined up by stretching their last tiles a little. */
+function canEvenEnd(columns: WallpaperImage[][]): boolean {
+  const heights = columns.map((column) => column.reduce((sum, image) => sum + ratioFor(image.url) + GAP_RATIO, 0));
+  const tallest = Math.max(...heights);
+  return columns.every((column, index) => {
+    if (column.length === 0) return false;
+    return (tallest - heights[index]) / Math.min(GROW_TILES, column.length) <= MAX_GROW;
+  });
 }
 
 const roundButton = `${ui.focus} pointer-events-auto grid h-9 w-9 place-items-center rounded-full bg-white/90 text-zinc-900 transition hover:scale-105 hover:bg-white`;
 
-function Pin({ image, actions }: { image: WallpaperImage; actions: GalleryActions }) {
+function Pin({ image, actions, grow }: { image: WallpaperImage; actions: GalleryActions; grow: boolean }) {
   const saved = actions.isSaved(image);
   return (
-    <div className="pin group relative overflow-hidden rounded-2xl bg-muted">
-      <ProgressiveImage thumbnail={image.thumbnailUrl} alt={image.name} />
+    <div className={cn('pin group relative overflow-hidden rounded-2xl bg-muted', grow && 'flex flex-1 flex-col')}>
+      <ProgressiveImage
+        fill={grow}
+        thumbnail={image.thumbnailUrl}
+        alt={image.name}
+        ratio={grow ? ratioFor(image.url) : knownRatio(image.url)}
+        onSize={(width, height) => recordRatio(image.url, width, height)}
+      />
       <button
         type="button"
         onClick={() => actions.onImageClick(image)}
@@ -69,21 +83,55 @@ function Pin({ image, actions }: { image: WallpaperImage; actions: GalleryAction
   );
 }
 
-/** Masonry columns filled round-robin, so appending a page never reshuffles what is on screen. */
-export function VirtualMasonryGallery({ images, thumbnailSize, ...actions }: VirtualMasonryGalleryProps) {
-  const columns = useColumnCount(thumbnailSize);
+interface Placement {
+  columns: number;
+  order: string[];
+  columnOf: Map<string, number>;
+}
 
-  const columnedImages = useMemo(() => {
+/**
+ * Puts each new image in the shortest column, measured with the shapes of images that already loaded.
+ * A placed image keeps its column, so appending a page never moves what is on screen.
+ * A new filter or column count starts a fresh layout.
+ */
+function useBalancedColumns(images: WallpaperImage[], columns: number): WallpaperImage[][] {
+  const placement = useRef<Placement>({ columns, order: [], columnOf: new Map() });
+  return useMemo(() => {
+    const previous = placement.current;
+    const extendsPrevious = previous.columns === columns
+      && previous.order.length <= images.length
+      && previous.order.every((path, index) => images[index].path === path);
+    const columnOf = extendsPrevious ? previous.columnOf : new Map<string, number>();
+
     const cols: WallpaperImage[][] = Array.from({ length: columns }, () => []);
-    images.forEach((image, index) => cols[index % columns].push(image));
+    const heights: number[] = new Array(columns).fill(0);
+    for (const image of images) {
+      let column = columnOf.get(image.path);
+      if (column === undefined) {
+        column = heights.indexOf(Math.min(...heights));
+        columnOf.set(image.path, column);
+      }
+      cols[column].push(image);
+      heights[column] += ratioFor(image.url) + GAP_RATIO;
+    }
+
+    placement.current = { columns, order: images.map((image) => image.path), columnOf };
     return cols;
   }, [images, columns]);
+}
+
+export function VirtualMasonryGallery({ images, thumbnailSize, evenEnd = false, ...actions }: VirtualMasonryGalleryProps) {
+  const columns = useColumnCount(thumbnailSize);
+  const columnedImages = useBalancedColumns(images, columns);
+  const even = evenEnd && canEvenEnd(columnedImages);
 
   return (
-    <div className="flex items-start gap-2.5 sm:gap-4">
+    <div className={cn('flex gap-2.5 sm:gap-4', even ? 'items-stretch' : 'items-start')}>
       {columnedImages.map((column, columnIndex) => (
         <div key={columnIndex} className="flex min-w-0 flex-1 flex-col gap-2.5 sm:gap-4">
-          {column.map((image) => <Pin key={image.path} image={image} actions={actions} />)}
+          {column.map((image, index) => (
+            <Pin key={image.path} image={image} actions={actions} grow={even && index >= column.length - GROW_TILES} />
+          ))}
         </div>
       ))}
     </div>

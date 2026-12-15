@@ -26,6 +26,7 @@ import { FilterBar } from './components/FilterBar';
 import type { FilterControls } from './components/FilterBar';
 import { FilterSheet } from './components/FilterSheet';
 import { WallpaperFeed } from './components/WallpaperFeed';
+import { useMeasuredImages } from './hooks/useMeasuredImages';
 import { DiscoveryBand } from './components/DiscoveryBand';
 import { AddRepoCard, CategoryCard, RepoCard } from './components/CollectionCards';
 import { avatarFor } from './lib/engines';
@@ -230,6 +231,9 @@ function App() {
   }, [search, scoped, searched, filters, visible.length]);
 
   const { displayedImages, hasMore, fetchMore } = useInfiniteScroll({ allImages: visible, pageSize: PAGE_SIZE });
+  // Each page is shown once its thumbnail shapes are known, so tiles go into the shortest column.
+  const readyImages = useMeasuredImages(displayedImages);
+  const measuring = readyImages.length < displayedImages.length;
 
   const previewsByCategory = useMemo(() => firstImagesByTopCategory(allImages, 3), [allImages]);
   const otherEngines = useMemo(() => allEngines.filter((engine) => engine.id !== activeEngine.id), [allEngines, activeEngine.id]);
@@ -403,8 +407,8 @@ function App() {
     return (
       <>
         <WallpaperFeed
-          images={displayedImages}
-          hasMore={hasMore}
+          images={readyImages}
+          hasMore={hasMore || measuring}
           thumbnailSize={thumbnailSize}
           segmentSize={SEGMENT_SIZE}
           renderBreak={renderBreak}
@@ -413,8 +417,9 @@ function App() {
           isSaved={isSaved}
           onToggleSaved={handleToggleSaved}
         />
-        <InfiniteScrollTrigger onIntersect={fetchMore} hasMore={hasMore} />
-        {!hasMore && <FeedEnding ctx={feedContext} count={visible.length} />}
+        {readyImages.length === 0 && <GallerySkeleton thumbnailSize={thumbnailSize} />}
+        <InfiniteScrollTrigger onIntersect={fetchMore} hasMore={hasMore || measuring} paused={measuring} />
+        {!hasMore && !measuring && <FeedEnding ctx={feedContext} count={visible.length} />}
       </>
     );
   };

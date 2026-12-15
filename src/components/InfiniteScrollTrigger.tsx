@@ -5,19 +5,21 @@ import { Loader2 } from 'lucide-react';
 interface InfiniteScrollTriggerProps {
   onIntersect: () => void;
   hasMore: boolean;
+  /** Wait instead of loading more, for example while the last page is still being measured. */
+  paused?: boolean;
 }
 
-export function InfiniteScrollTrigger({ onIntersect, hasMore }: InfiniteScrollTriggerProps) {
+export function InfiniteScrollTrigger({ onIntersect, hasMore, paused = false }: InfiniteScrollTriggerProps) {
   const { ref, inView } = useInView({
     threshold: 0,
     rootMargin: '200px',
   });
 
   useEffect(() => {
-    if (inView && hasMore) {
+    if (inView && hasMore && !paused) {
       onIntersect();
     }
-  }, [inView, hasMore, onIntersect]);
+  }, [inView, hasMore, paused, onIntersect]);
 
   // The feed ending takes over once everything is loaded.
   if (!hasMore) return null;
