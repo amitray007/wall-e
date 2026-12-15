@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
-const keycap = 'grid h-5 min-w-5 place-items-center rounded-[5px] border border-b-2 border-border bg-background px-1 text-[11px] font-medium leading-none text-muted-foreground';
+const keycap = 'hidden h-6 shrink-0 items-center gap-1 rounded-md border border-b-2 border-border bg-background px-1.5 text-[11px] font-medium leading-none text-muted-foreground sm:flex';
 
 interface SearchBarProps {
   value: string;
@@ -46,10 +46,10 @@ export function SearchBar({ value, onChange, placeholder = 'Search wallpapers' }
           <X className="w-3.5 h-3.5" />
         </button>
       ) : (
-        <span className="hidden shrink-0 items-center gap-1 sm:flex" aria-hidden="true">
-          <kbd className={cn(keycap, MOD_KEY === '⌘' && 'text-[13px]')}>{MOD_KEY}</kbd>
-          <kbd className={keycap}>K</kbd>
-        </span>
+        <kbd className={keycap} aria-hidden="true">
+          <span className={cn(MOD_KEY === '⌘' && 'text-[13px]')}>{MOD_KEY}</span>
+          <span>K</span>
+        </kbd>
       )}
     </label>
   );
