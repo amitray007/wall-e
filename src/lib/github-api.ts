@@ -19,6 +19,14 @@ const THUMBNAIL_SIZES = {
 };
 
 /**
+ * Screen-sized preview through the image proxy: sharp on this display, far lighter than the original
+ */
+export function getPreviewUrl(originalUrl: string): string {
+  const width = Math.min(3840, Math.ceil(window.innerWidth * (window.devicePixelRatio || 1)));
+  return `${IMAGE_PROXY_URL}/?url=${encodeURIComponent(originalUrl)}&w=${width}&q=85&output=webp&we`;
+}
+
+/**
  * Generate thumbnail URL using image proxy
  */
 export function getThumbnailUrl(

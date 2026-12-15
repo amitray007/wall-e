@@ -104,7 +104,7 @@ The app uses a **three-tier image loading strategy** to handle heavy wallpapers:
 #### 2. Progressive Loading Components
 - **ProgressiveImage** (`src/components/ProgressiveImage.tsx`) - Shows skeleton → thumbnail with blur → sharp
 - **VirtualMasonryGallery** (`src/components/VirtualMasonryGallery.tsx`) - Gallery uses thumbnails only, column count adjusts based on thumbnail size
-- **OptimizedImageModal** (`src/components/OptimizedImageModal.tsx`) - Loads full resolution only when modal opens (lazy-loaded)
+- **OptimizedImageModal** (`src/components/OptimizedImageModal.tsx`) - Lazy-loaded; shows the cached thumbnail blurred at full size, then a screen-sized proxy preview (`getPreviewUrl`, max 3840px). Open and Download use the original file
 
 #### 3. Code Splitting & Lazy Loading
 Heavy components are lazy-loaded with React.lazy() and Suspense:
@@ -134,7 +134,7 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 - **WallpaperFeed.tsx** - Splits the feed into 60-image masonry segments and places `DiscoveryBand` suggestions between them
 - **VirtualMasonryGallery.tsx** - Pinterest-style tiles (thumbnails only) with save and download
 - **FeedStates.tsx** - Context-aware endings and empty states (no results, nothing saved, empty repo, load error, rate limit) built on `StatePanel`
-- **OptimizedImageModal.tsx** - Full-screen preview: arrow keys and swipe, save (S), copy link, more-in-category strip; loads full res on demand
+- **OptimizedImageModal.tsx** - Full-screen preview: arrow keys and swipe, save (S), copy link, more-in-category strip; screen-sized preview, neighbours preloaded
 - **InlineNotice.tsx** - In-flow banners for a repo opened from a link and for a low rate limit
 
 #### State Management
