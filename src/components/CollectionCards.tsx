@@ -59,7 +59,7 @@ export function CategoryCard({ name, count, previews, onSelect }: CategoryCardPr
 /** Horizontal scroller on small widths, wrapping grid where there is room. */
 export function CardRail({ children }: { children: ReactNode }) {
   return (
-    <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1 scrollbar-none [&>*]:w-48 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-52">
+    <div className="-m-1.5 flex snap-x scroll-px-1.5 gap-3 overflow-x-auto p-1.5 scrollbar-none [&>*]:w-48 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-52">
       {children}
     </div>
   );
