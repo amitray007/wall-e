@@ -5,6 +5,7 @@ import { VirtualMasonryGallery } from './VirtualMasonryGallery';
 import { useColumnCount } from '../hooks/useColumnCount';
 import { splitSegments } from '../lib/gallery-layout';
 import { ratioFor } from '../lib/aspect-ratios';
+import { WhenVisible } from './WhenVisible';
 import type { GalleryActions } from './VirtualMasonryGallery';
 
 interface WallpaperFeedProps extends GalleryActions {
@@ -14,10 +15,12 @@ interface WallpaperFeedProps extends GalleryActions {
   segmentSize: number;
   /** Content placed after segment n (1-based); return null for none. */
   renderBreak: (segment: number) => ReactNode;
+  /** Called once when the visitor scrolls past the given segment. */
+  onPassSegment?: { segment: number; callback: () => void };
 }
 
 /** The gallery split into masonry segments that end on an even edge, with optional content between them. */
-export function WallpaperFeed({ images, hasMore, segmentSize, renderBreak, ...galleryProps }: WallpaperFeedProps) {
+export function WallpaperFeed({ images, hasMore, segmentSize, renderBreak, onPassSegment, ...galleryProps }: WallpaperFeedProps) {
   const columns = useColumnCount(galleryProps.thumbnailSize);
   const { closed, open } = splitSegments(images, segmentSize, columns, (image) => ratioFor(image.url));
   const moreAfterClosed = open.length > 0 || hasMore;
@@ -31,6 +34,7 @@ export function WallpaperFeed({ images, hasMore, segmentSize, renderBreak, ...ga
           <Fragment key={index}>
             <VirtualMasonryGallery images={segment} evenEnd={showBreak} {...galleryProps} />
             {showBreak && (renderBreak(index + 1) ?? <div className="h-2.5 sm:h-4" />)}
+            {isClosed && onPassSegment?.segment === index + 1 && <WhenVisible onVisible={onPassSegment.callback} />}
           </Fragment>
         );
       })}

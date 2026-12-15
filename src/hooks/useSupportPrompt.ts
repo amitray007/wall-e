@@ -4,10 +4,12 @@ import { SITE_LINKS } from '../lib/links';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Who sees the card: any one of these signals that WALL·E was useful. */
+/** Who sees the card: any one of these signals that WALL·E was useful, or a one-off signal (see noteEngaged). */
 const MIN_VISIT_DAYS = 3;
 const MIN_DOWNLOADS = 2;
 const MIN_SAVES = 3;
+/** Segments of the feed (about 55 images each) scrolled past in one visit. */
+export const DEEP_SCROLL_SEGMENTS = 3;
 /** How often: once per visit, never within this many days of the last time. */
 const COOLDOWN_MS = 45 * DAY_MS;
 /** Two "Not now" answers end the card for good. */
@@ -25,6 +27,8 @@ interface SupportState {
   dismissals: number;
   lastShown: number;
   supported: boolean;
+  /** Set only for one check by a one-off signal (deep scroll, collection switch, token); never stored. */
+  engaged?: boolean;
 }
 
 const INITIAL: SupportState = { visitDays: 0, lastVisitDay: '', downloads: 0, saves: 0, dismissals: 0, lastShown: 0, supported: false };
@@ -37,7 +41,7 @@ function today(): string {
 function qualifies(state: SupportState): boolean {
   return !state.supported
     && state.dismissals < MAX_DISMISSALS
-    && (state.visitDays >= MIN_VISIT_DAYS || state.downloads >= MIN_DOWNLOADS || state.saves >= MIN_SAVES)
+    && (state.visitDays >= MIN_VISIT_DAYS || state.downloads >= MIN_DOWNLOADS || state.saves >= MIN_SAVES || Boolean(state.engaged))
     && Date.now() - state.lastShown >= COOLDOWN_MS;
 }
 
@@ -66,13 +70,24 @@ export function useSupportPrompt() {
   }, [setState]);
 
 
-  const tryOffer = useCallback((current: SupportState, waitForPage: boolean) => {
+  const tryOffer = useCallback((current: SupportState, waitForPage: boolean, delayMs = SHOW_DELAY_MS) => {
     if (!SITE_LINKS.buyMeACoffee || askedThisVisit || !qualifies(current)) return;
     if (waitForPage && performance.now() < MIN_TIME_ON_PAGE_MS) return;
     setAskedThisVisit(true);
     setState((latest) => ({ ...INITIAL, ...latest, lastShown: Date.now() }));
-    window.setTimeout(() => setVisible(true), SHOW_DELAY_MS);
+    window.setTimeout(() => setVisible(true), delayMs);
   }, [askedThisVisit, setState]);
+
+  /**
+   * A one-off sign of real use that is also the moment to ask: scrolling past
+   * DEEP_SCROLL_SEGMENTS, switching collections, adding a GitHub token.
+   * `waitForPage` keeps it out of the first seconds, for signals that can fire on load.
+   */
+  const noteEngaged = useCallback(
+    (options: { waitForPage?: boolean; delayMs?: number } = {}) =>
+      tryOffer({ ...state, engaged: true }, options.waitForPage ?? false, options.delayMs),
+    [tryOffer, state]
+  );
 
   /** For pauses that can happen without the visitor doing anything, such as a collection ending on screen. */
   const offer = useCallback(() => tryOffer(state, true), [tryOffer, state]);
@@ -94,5 +109,5 @@ export function useSupportPrompt() {
     setState((current) => ({ ...INITIAL, ...current, supported: true }));
   }, [setState]);
 
-  return { visible, noteDownload, noteSave, offer, dismiss, supported };
+  return { visible, noteDownload, noteSave, noteEngaged, offer, dismiss, supported };
 }
