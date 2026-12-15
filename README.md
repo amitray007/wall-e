@@ -194,6 +194,10 @@ This project is open source and available under the [MIT License](./LICENSE).
 
 - Icons by [Lucide](https://lucide.dev)
 - Image optimization by [wsrv.nl](https://wsrv.nl)
+- Empty-state stickers from fun-isometric by Kelvin Adithya (MIT)
+- The social preview image (`public/og.png`) shows wallpapers from:
+  - [Rosé Pine Wallpapers](https://github.com/rose-pine/wallpapers) (CC0 1.0): Block Wave by [ng-hai](https://github.com/ng-hai), Something Beautiful in Nature by [mvllow](https://github.com/mvllow), Leafy by [fvrests](https://github.com/fvrests), Obliquas by [W47K3R9](https://github.com/W47K3R9), Tower Horizon by [neyfua](https://github.com/neyfua), and Topo
+  - [WhiteSur Wallpapers](https://github.com/vinceliuice/WhiteSur-wallpapers) by [vinceliuice](https://github.com/vinceliuice) (MIT, Copyright (c) 2022 Vince)
 
 ---
 
