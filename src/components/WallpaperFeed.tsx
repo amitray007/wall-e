@@ -2,6 +2,9 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { ThumbnailSize, WallpaperImage } from '../types';
 import { VirtualMasonryGallery } from './VirtualMasonryGallery';
+import { useColumnCount } from '../hooks/useColumnCount';
+import { splitSegments } from '../lib/gallery-layout';
+import { ratioFor } from '../lib/aspect-ratios';
 import type { GalleryActions } from './VirtualMasonryGallery';
 
 interface WallpaperFeedProps extends GalleryActions {
@@ -13,24 +16,21 @@ interface WallpaperFeedProps extends GalleryActions {
   renderBreak: (segment: number) => ReactNode;
 }
 
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
-
-/** The gallery split into masonry segments, with optional content between full segments. */
+/** The gallery split into masonry segments that end on an even edge, with optional content between them. */
 export function WallpaperFeed({ images, hasMore, segmentSize, renderBreak, ...galleryProps }: WallpaperFeedProps) {
-  const segments = chunk(images, segmentSize);
+  const columns = useColumnCount(galleryProps.thumbnailSize);
+  const { closed, open } = splitSegments(images, segmentSize, columns, (image) => ratioFor(image.url));
+  const moreAfterClosed = open.length > 0 || hasMore;
   return (
     <div className="mx-auto max-w-[1920px] px-4 pt-5 sm:px-6">
-      {segments.map((segment, index) => {
-        const isFull = segment.length === segmentSize;
-        const moreFollows = index < segments.length - 1 || hasMore;
+      {/* One keyed list, so the open segment keeps its layout state when it closes. */}
+      {(open.length > 0 ? [...closed, open] : closed).map((segment, index) => {
+        const isClosed = index < closed.length;
+        const showBreak = isClosed && (index < closed.length - 1 || moreAfterClosed);
         return (
           <Fragment key={index}>
-            <VirtualMasonryGallery images={segment} {...galleryProps} />
-            {isFull && moreFollows && (renderBreak(index + 1) ?? <div className="h-2.5 sm:h-4" />)}
+            <VirtualMasonryGallery images={segment} evenEnd={showBreak} {...galleryProps} />
+            {showBreak && (renderBreak(index + 1) ?? <div className="h-2.5 sm:h-4" />)}
           </Fragment>
         );
       })}
