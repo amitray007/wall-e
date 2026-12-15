@@ -27,7 +27,7 @@ import type { FilterControls } from './components/FilterBar';
 import { FilterSheet } from './components/FilterSheet';
 import { WallpaperFeed } from './components/WallpaperFeed';
 import { useMeasuredImages } from './hooks/useMeasuredImages';
-import { useSupportPrompt } from './hooks/useSupportPrompt';
+import { DEEP_SCROLL_SEGMENTS, useSupportPrompt } from './hooks/useSupportPrompt';
 import { SupportPrompt } from './components/SupportPrompt';
 import { WhenVisible } from './components/WhenVisible';
 import { DiscoveryBand } from './components/DiscoveryBand';
@@ -270,7 +270,25 @@ function App() {
   };
 
   const support = useSupportPrompt();
-  const { noteDownload, noteSave, offer: offerSupport } = support;
+  const { noteDownload, noteSave, noteEngaged, offer: offerSupport } = support;
+  const noteDeepScroll = useCallback(() => noteEngaged(), [noteEngaged]);
+  // Switching collections counts once the new one has loaded; a shared link that switches on open does not.
+  const lastEngineId = useRef(activeEngine.id);
+  const switchedCollection = useRef(false);
+  useEffect(() => {
+    if (lastEngineId.current !== activeEngine.id) switchedCollection.current = true;
+    lastEngineId.current = activeEngine.id;
+  }, [activeEngine.id]);
+  useEffect(() => {
+    if (loading || !switchedCollection.current) return;
+    switchedCollection.current = false;
+    noteEngaged({ waitForPage: true, delayMs: 1500 });
+  }, [loading, activeEngine.id, noteEngaged]);
+  // Adding a token counts when its window closes.
+  const hadTokenOnOpen = useRef(false);
+  useEffect(() => {
+    if (showSettingsModal) hadTokenOnOpen.current = hasGitHubToken();
+  }, [showSettingsModal]);
   // A download in the viewer makes closing it a good moment to ask.
   const downloadedInViewer = useRef(false);
 
@@ -429,6 +447,7 @@ function App() {
           thumbnailSize={thumbnailSize}
           segmentSize={SEGMENT_SIZE}
           renderBreak={renderBreak}
+          onPassSegment={{ segment: DEEP_SCROLL_SEGMENTS, callback: noteDeepScroll }}
           onImageClick={openImage}
           onDownload={handleDownload}
           isSaved={isSaved}
@@ -535,7 +554,7 @@ function App() {
       )}
 
       {showFilterSheet && <FilterSheet {...filterControls} resultCount={visible.length} onClose={() => setShowFilterSheet(false)} />}
-      {support.visible && !viewer && !showFilterSheet && <SupportPrompt onSupport={support.supported} onDismiss={support.dismiss} />}
+      {support.visible && !viewer && !showFilterSheet && !showEnginesModal && !showSettingsModal && <SupportPrompt onSupport={support.supported} onDismiss={support.dismiss} />}
 
       {showEnginesModal && (
         <Suspense fallback={<ModalSkeleton />}>
@@ -547,7 +566,10 @@ function App() {
         <Suspense fallback={<ModalSkeleton />}>
           <SettingsModal
             isOpen={showSettingsModal}
-            onClose={() => setShowSettingsModal(false)}
+            onClose={() => {
+              setShowSettingsModal(false);
+              if (!hadTokenOnOpen.current && hasGitHubToken()) noteEngaged();
+            }}
             onTokenChanged={() => (isRateLimited ? window.location.reload() : refreshRateLimitInfo())}
           />
         </Suspense>
