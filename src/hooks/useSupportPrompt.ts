@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStoredState } from './useStoredState';
 import { SITE_LINKS } from '../lib/links';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Who sees the card: people who came back on a few days and got something out of it. */
+/** Who sees the card: any one of these signals that WALL·E was useful. */
 const MIN_VISIT_DAYS = 3;
 const MIN_DOWNLOADS = 2;
 const MIN_SAVES = 3;
@@ -15,7 +15,7 @@ const MAX_DISMISSALS = 2;
 /** Never right after the page opens, even if a short collection ends on screen. */
 const MIN_TIME_ON_PAGE_MS = 20_000;
 /** A short beat after the pause, so the card does not land on the same frame. */
-const SHOW_DELAY_MS = 700;
+const SHOW_DELAY_MS = 900;
 
 interface SupportState {
   visitDays: number;
@@ -37,20 +37,19 @@ function today(): string {
 function qualifies(state: SupportState): boolean {
   return !state.supported
     && state.dismissals < MAX_DISMISSALS
-    && state.visitDays >= MIN_VISIT_DAYS
-    && (state.downloads >= MIN_DOWNLOADS || state.saves >= MIN_SAVES)
+    && (state.visitDays >= MIN_VISIT_DAYS || state.downloads >= MIN_DOWNLOADS || state.saves >= MIN_SAVES)
     && Date.now() - state.lastShown >= COOLDOWN_MS;
 }
 
 /**
  * Decides when to ask for support. The app reports downloads and saves, and calls
  * `offer` at a natural pause (closing the viewer after a download, reaching the end
- * of a collection). The card shows only when every rule above allows it.
+ * of a collection, a save from the MIN_SAVES-th on). The card shows only when the rules above allow it.
  */
 export function useSupportPrompt() {
   const [stored, setState] = useStoredState<SupportState>('supportPrompt', INITIAL);
   // Older builds stored a different shape; fill in anything missing.
-  const state: SupportState = { ...INITIAL, ...stored };
+  const state = useMemo<SupportState>(() => ({ ...INITIAL, ...stored }), [stored]);
   const [visible, setVisible] = useState(false);
   const [askedThisVisit, setAskedThisVisit] = useState(false);
 
@@ -66,17 +65,22 @@ export function useSupportPrompt() {
     setState((current) => ({ ...INITIAL, ...current, downloads: (current.downloads ?? 0) + 1 }));
   }, [setState]);
 
-  const noteSave = useCallback(() => {
-    setState((current) => ({ ...INITIAL, ...current, saves: (current.saves ?? 0) + 1 }));
-  }, [setState]);
 
-  const canAsk = Boolean(SITE_LINKS.buyMeACoffee) && !askedThisVisit && qualifies(state);
-  const offer = useCallback(() => {
-    if (!canAsk || performance.now() < MIN_TIME_ON_PAGE_MS) return;
+  const tryOffer = useCallback((current: SupportState) => {
+    if (!SITE_LINKS.buyMeACoffee || askedThisVisit || !qualifies(current) || performance.now() < MIN_TIME_ON_PAGE_MS) return;
     setAskedThisVisit(true);
-    setState((current) => ({ ...INITIAL, ...current, lastShown: Date.now() }));
+    setState((latest) => ({ ...INITIAL, ...latest, lastShown: Date.now() }));
     window.setTimeout(() => setVisible(true), SHOW_DELAY_MS);
-  }, [canAsk, setState]);
+  }, [askedThisVisit, setState]);
+
+  const offer = useCallback(() => tryOffer(state), [tryOffer, state]);
+
+  /** Counts a save; from the MIN_SAVES-th save on, a save is itself a moment to ask. */
+  const noteSave = useCallback(() => {
+    const next = { ...state, saves: state.saves + 1 };
+    setState((current) => ({ ...INITIAL, ...current, saves: (current.saves ?? 0) + 1 }));
+    if (next.saves >= MIN_SAVES) tryOffer(next);
+  }, [state, setState, tryOffer]);
 
   const dismiss = useCallback(() => {
     setVisible(false);
