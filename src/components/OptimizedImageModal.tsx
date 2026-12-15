@@ -99,12 +99,12 @@ export function OptimizedImageModal(props: OptimizedImageModalProps) {
       </div>
 
       <div
-        className="relative grid min-h-0 place-items-center px-2 md:px-20"
+        className="relative isolate grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden px-2 md:px-20"
         onClick={(event) => event.target === event.currentTarget && onClose()}
         onTouchStart={(event) => { touchX.current = event.touches[0].clientX; }}
         onTouchEnd={(event) => onTouchEnd(event.changedTouches[0].clientX)}
       >
-        <img src={src} alt={image.name} className={cn('h-full w-full object-contain transition-[filter] duration-300', !isSharp && 'blur-md')} />
+        <img src={src} alt={image.name} className={cn('h-full min-h-0 w-full min-w-0 object-contain transition-[filter] duration-300', !isSharp && 'blur-md')} />
         {!isSharp && (
           <span className="pointer-events-none absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs text-zinc-300 backdrop-blur">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
