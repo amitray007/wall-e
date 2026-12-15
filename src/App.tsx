@@ -207,10 +207,12 @@ function App() {
   }, [activeEngine.id]);
 
   // Filtering pipeline: scope (collection or saved) → search → filters → sort.
-  const scoped = useMemo(
-    () => (showingSaved ? savedImages : filterByCategory(allImages, categoryTree, selectedCategory)),
-    [showingSaved, savedImages, allImages, categoryTree, selectedCategory]
+  // Saved items feed the gallery only in the Saved view, so hearting a tile elsewhere does not rebuild it.
+  const inCategory = useMemo(
+    () => filterByCategory(allImages, categoryTree, selectedCategory),
+    [allImages, categoryTree, selectedCategory]
   );
+  const scoped = showingSaved ? savedImages : inCategory;
   const searched = useMemo(() => filterBySearch(scoped, search), [scoped, search]);
   const visible = useMemo(
     () => sortImages(searched.filter((image) => matchesFilters(image, filters)), sortOption, shuffleSeed),
@@ -233,7 +235,9 @@ function App() {
     return items;
   }, [search, scoped, searched, filters, visible.length]);
 
-  const { displayedImages, hasMore, fetchMore } = useInfiniteScroll({ allImages: visible, pageSize: PAGE_SIZE });
+  // A new query starts from the top; the same query with updated items (such as unsaving in Saved) keeps its place.
+  const queryKey = JSON.stringify([activeEngine.id, showingSaved, selectedCategory, search, filters, sortOption, shuffleSeed]);
+  const { displayedImages, hasMore, fetchMore } = useInfiniteScroll({ allImages: visible, pageSize: PAGE_SIZE, resetKey: queryKey });
   // Each page is shown once its thumbnail shapes are known, so tiles go into the shortest column.
   const readyImages = useMeasuredImages(displayedImages);
   const measuring = readyImages.length < displayedImages.length;
