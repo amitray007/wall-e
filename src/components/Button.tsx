@@ -13,16 +13,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         className={cn(
-          'inline-flex items-center justify-center rounded-md font-medium transition-colors',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          'disabled:opacity-50 disabled:cursor-not-allowed',
+          'inline-flex items-center justify-center gap-2 rounded-full text-sm font-medium transition active:scale-[.98]',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+          'disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100',
           {
             'bg-primary text-primary-foreground hover:bg-primary/90': variant === 'default',
-            'hover:bg-accent hover:text-accent-foreground': variant === 'ghost',
-            'border border-input bg-background hover:bg-accent hover:text-accent-foreground': variant === 'outline',
-            'h-10 py-2 px-4': size === 'default',
-            'h-9 px-3 rounded-md': size === 'sm',
-            'h-11 px-8 rounded-md': size === 'lg',
+            'hover:bg-muted': variant === 'ghost',
+            'ring-1 ring-inset ring-border hover:bg-muted': variant === 'outline',
+            'h-10 px-4': size === 'default',
+            'h-9 px-3.5': size === 'sm',
+            'h-11 px-6': size === 'lg',
             'h-10 w-10 md:h-10 md:w-10': size === 'icon' && !mobileSize,
             // Mobile touch targets (44px minimum)
             'h-11 w-11 md:h-10 md:w-10': (size === 'icon' && mobileSize === 'touch') || mobileSize === 'touch',
