@@ -10,7 +10,7 @@ interface SettingsModalProps {
 export function SettingsModal({ isOpen, onClose, onTokenChanged }: SettingsModalProps) {
   if (!isOpen) return null;
   return (
-    <Modal title="GitHub token" onClose={onClose}>
+    <Modal title="Increase usage limit" onClose={onClose}>
       <GitHubTokenSettings onTokenChanged={onTokenChanged} />
     </Modal>
   );

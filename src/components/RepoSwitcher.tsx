@@ -53,7 +53,7 @@ export function RepoSwitcher({ engines, activeEngine, loading, onSwitch, onManag
             Add or manage collections
           </MenuItem>
           <MenuItem leading={<KeyRound className="w-4 h-4 text-muted-foreground" />} onSelect={() => { close(); onOpenToken(); }}>
-            GitHub token
+            Increase usage limit
           </MenuItem>
         </div>
       )}
