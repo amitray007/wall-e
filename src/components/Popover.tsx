@@ -37,7 +37,7 @@ export function Popover({ trigger, children, align = 'start', className }: Popov
       {open && (
         <div
           className={cn(
-            'absolute top-full mt-2 z-40 min-w-[220px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-1.5 shadow-xl animate-in-down',
+            'absolute top-full mt-2 z-40 min-w-[208px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_16px_40px_-12px_rgb(0_0_0/0.45)] animate-in-down',
             align === 'end' ? 'right-0' : 'left-0',
             className
           )}
@@ -50,7 +50,7 @@ export function Popover({ trigger, children, align = 'start', className }: Popov
 }
 
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <p className="px-2.5 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</p>;
+  return <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">{children}</p>;
 }
 
 interface MenuItemProps {
@@ -62,27 +62,33 @@ interface MenuItemProps {
   leading?: ReactNode;
 }
 
+/** Choice rows show the check in a left slot; rows with a leading icon show it on the right. */
 export function MenuItem({ children, onSelect, checked, count, disabled, leading }: MenuItemProps) {
+  const isChoice = checked !== undefined;
+  const check = <Check className={cn('h-4 w-4 shrink-0', !checked && 'invisible')} strokeWidth={2.25} aria-hidden="true" />;
   return (
     <button
       type="button"
-      role={checked === undefined ? 'menuitem' : 'menuitemradio'}
+      role={isChoice ? 'menuitemradio' : 'menuitem'}
       aria-checked={checked}
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        'flex w-full min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:opacity-40 disabled:hover:bg-transparent',
-        checked && 'font-semibold'
+        'flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-sm transition-colors',
+        'hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06] focus-visible:outline-none',
+        'disabled:pointer-events-none disabled:opacity-40',
+        checked && 'bg-foreground/[0.06] font-medium'
       )}
     >
+      {isChoice && !leading && check}
       {leading}
-      <span className="flex-1 min-w-0 truncate">{children}</span>
-      {count !== undefined && <span className="font-mono text-[11px] text-muted-foreground">{count.toLocaleString()}</span>}
-      {checked !== undefined && <Check className={cn('w-4 h-4', !checked && 'invisible')} aria-hidden="true" />}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {count !== undefined && <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{count.toLocaleString()}</span>}
+      {isChoice && leading && check}
     </button>
   );
 }
 
 export function MenuSeparator() {
-  return <div className="my-1.5 h-px bg-border" />;
+  return <div className="-mx-1.5 my-1.5 h-px bg-border" />;
 }
