@@ -48,18 +48,6 @@
     "avatarUrl": "https://github.com/anotherhadi.png"
   },
   {
-    "id": "denvercoder1-minimalistic-wallpaper-collection",
-    "name": "DenverCoder1/minimalistic-wallpaper-collection",
-    "repoOwner": "DenverCoder1",
-    "repoName": "minimalistic-wallpaper-collection",
-    "branch": "main",
-    "treeSha": "14b5cbbf52954836247ec75da17ff889224027d5",
-    "excludedFolders": [".github"],
-    "imageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"],
-    "isDefault": true,
-    "avatarUrl": "https://github.com/DenverCoder1.png"
-  },
-  {
     "id": "jakoolit-wallpaper-bank",
     "name": "JaKooLit/Wallpaper-Bank",
     "repoOwner": "JaKooLit",
