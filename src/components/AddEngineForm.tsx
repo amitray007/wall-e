@@ -1,12 +1,24 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from './Button';
 import { Input } from './Input';
-import { Loader2, Copy, Check, RefreshCw, Github, ChevronDown, ChevronRight } from 'lucide-react';
+import { Loader2, Copy, Check, RefreshCw, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { cn } from '../lib/utils';
 import { useEngine } from '../contexts/EngineContext';
 
 interface AddEngineFormProps {
   onSuccess: () => void;
   onCancel: () => void;
+}
+
+function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium">{label}</label>
+      {children}
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
 }
 
 // Parse GitHub repository URL or short format
@@ -57,7 +69,6 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
   const [urlError, setUrlError] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [showParsedMessage, setShowParsedMessage] = useState(false);
 
   const debounceTimerRef = useRef<number | null>(null);
 
@@ -72,11 +83,9 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
       setRepoOwner(parsed.owner);
       setRepoName(parsed.repo);
       setUrlError('');
-      setShowParsedMessage(true);
     } else {
-      setShowParsedMessage(false);
       if (value.trim()) {
-        setUrlError('Invalid format. Use: owner/repo or https://github.com/owner/repo');
+        setUrlError('Use owner/repo or a github.com link.');
       }
     }
   };
@@ -205,220 +214,126 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
     }
   };
 
+  const repoStatus = urlError
+    ? { tone: 'error', text: urlError }
+    : fetchingSHA
+    ? { tone: 'muted', text: 'Checking the repo…' }
+    : shaError
+    ? { tone: 'error', text: shaError }
+    : treeSha && repoOwner && repoName
+    ? { tone: 'ok', text: `Found ${repoOwner}/${repoName} on ${branch}` }
+    : null;
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {/* GitHub Repository URL */}
-      <div>
-        <label className="block text-sm font-medium mb-2 flex items-center gap-2">
-          <Github className="w-4 h-4" />
-          GitHub Repository <span className="text-destructive">*</span>
-        </label>
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <Field label="GitHub repo" htmlFor="repo-url">
         <Input
+          id="repo-url"
           type="text"
           value={repoUrl}
           onChange={(e) => handleRepoUrlChange(e.target.value)}
-          placeholder="owner/repo or https://github.com/owner/repo"
-          className={urlError ? 'border-destructive' : ''}
+          placeholder="owner/repo or github.com/owner/repo"
+          autoFocus
+          aria-invalid={Boolean(urlError || shaError)}
+          className={urlError || shaError ? 'ring-2 ring-red-500/40' : ''}
         />
-        {urlError && (
-          <p className="text-xs text-destructive mt-1">{urlError}</p>
-        )}
-        {showParsedMessage && repoOwner && repoName && (
-          <p className="text-xs text-green-600 dark:text-green-400 mt-1">
-            ✓ Parsed: {repoOwner}/{repoName}
+        {repoStatus && (
+          <p className={cn('mt-1.5 flex items-center gap-1.5 text-xs', {
+            'text-red-500': repoStatus.tone === 'error',
+            'text-muted-foreground': repoStatus.tone === 'muted',
+            'text-emerald-600 dark:text-emerald-400': repoStatus.tone === 'ok',
+          })}>
+            {repoStatus.tone === 'muted' && <Loader2 className="w-3 h-3 animate-spin" />}
+            {repoStatus.tone === 'ok' && <Check className="w-3 h-3" />}
+            {repoStatus.text}
           </p>
         )}
-      </div>
+      </Field>
 
-      {/* Divider */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <div className="flex-1 h-px bg-border"></div>
-        <span>or enter manually</span>
-        <div className="flex-1 h-px bg-border"></div>
-      </div>
-
-      {/* Manual Inputs */}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Owner
-          </label>
-          <Input
-            type="text"
-            value={repoOwner}
-            onChange={(e) => {
-              setRepoOwner(e.target.value);
-              setRepoUrl('');
-              setShowParsedMessage(false);
-            }}
-            placeholder="e.g., username"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Repository
-          </label>
-          <Input
-            type="text"
-            value={repoName}
-            onChange={(e) => {
-              setRepoName(e.target.value);
-              setRepoUrl('');
-              setShowParsedMessage(false);
-            }}
-            placeholder="e.g., repo-name"
-          />
-        </div>
-      </div>
-
-      {/* Advanced Settings - Expandable */}
-      <div>
+      <div className="rounded-2xl bg-muted/50">
         <button
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex items-center gap-2 text-sm font-medium hover:text-primary transition-colors"
+          aria-expanded={showAdvanced}
+          className="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium hover:bg-muted"
         >
-          {showAdvanced ? (
-            <ChevronDown className="w-4 h-4" />
-          ) : (
-            <ChevronRight className="w-4 h-4" />
-          )}
-          Advanced Settings
+          <ChevronRight className={cn('w-4 h-4 transition-transform', showAdvanced && 'rotate-90')} />
+          Advanced
+          <span className="ml-auto text-xs font-normal text-muted-foreground">Branch, folders, file types</span>
         </button>
 
         {showAdvanced && (
-          <div className="mt-4 space-y-4 p-4 border border-border rounded-lg bg-muted/30">
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Branch <span className="text-destructive">*</span>
-              </label>
-              <Input
-                type="text"
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                placeholder="e.g., main or master"
-                required
-              />
+          <div className="space-y-4 px-4 pb-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Owner" htmlFor="repo-owner">
+                <Input
+                  id="repo-owner"
+                  type="text"
+                  value={repoOwner}
+                  onChange={(e) => {
+                    setRepoOwner(e.target.value);
+                    setRepoUrl('');
+                  }}
+                  placeholder="octocat"
+                />
+              </Field>
+              <Field label="Repository" htmlFor="repo-name">
+                <Input
+                  id="repo-name"
+                  type="text"
+                  value={repoName}
+                  onChange={(e) => {
+                    setRepoName(e.target.value);
+                    setRepoUrl('');
+                  }}
+                  placeholder="wallpapers"
+                />
+              </Field>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Tree SHA <span className="text-destructive">*</span>
-              </label>
+            <Field label="Branch" htmlFor="repo-branch">
+              <Input id="repo-branch" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" required />
+            </Field>
+
+            <Field label="Tree SHA" htmlFor="repo-sha" hint="Filled in automatically.">
               <div className="flex gap-2">
-                <Input
-                  type="text"
-                  value={treeSha}
-                  readOnly
-                  placeholder="Auto-fetching..."
-                  className={shaError ? 'border-destructive' : ''}
-                />
+                <Input id="repo-sha" type="text" value={treeSha} readOnly placeholder="Waiting for a repo" className="font-mono text-xs" />
                 <Button
                   type="button"
                   variant="outline"
+                  size="icon"
                   onClick={() => handleFetchSHA(false)}
                   disabled={fetchingSHA || !repoOwner || !repoName || !branch}
-                  title="Fetch Tree SHA"
+                  aria-label="Fetch the tree SHA again"
+                  className="h-10 w-10 shrink-0"
                 >
-                  {fetchingSHA ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-4 h-4" />
-                  )}
+                  {fetchingSHA ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCopySHA}
-                  disabled={!treeSha}
-                  title="Copy SHA"
-                >
-                  {copied ? (
-                    <Check className="w-4 h-4 text-green-500" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
+                <Button type="button" variant="outline" size="icon" onClick={handleCopySHA} disabled={!treeSha} aria-label="Copy the tree SHA" className="h-10 w-10 shrink-0">
+                  {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
                 </Button>
               </div>
-              {shaError && (
-                <p className="text-sm text-destructive mt-1">{shaError}</p>
-              )}
-              {fetchingSHA && (
-                <p className="text-sm text-muted-foreground mt-1">Fetching SHA from GitHub...</p>
-              )}
-            </div>
+            </Field>
+
+            <Field label="Skip folders" htmlFor="repo-excluded" hint="Comma separated.">
+              <Input id="repo-excluded" type="text" value={excludedFolders} onChange={(e) => setExcludedFolders(e.target.value)} placeholder=".github, docs" />
+            </Field>
+
+            <Field label="File types" htmlFor="repo-extensions" hint="Comma separated.">
+              <Input id="repo-extensions" type="text" value={imageExtensions} onChange={(e) => setImageExtensions(e.target.value)} placeholder=".png, .jpg, .webp" />
+            </Field>
           </div>
         )}
       </div>
 
-      <div>
-        <label className="block text-sm font-medium mb-2">
-          Excluded Folders (comma separated)
-        </label>
-        <Input
-          type="text"
-          value={excludedFolders}
-          onChange={(e) => setExcludedFolders(e.target.value)}
-          placeholder="e.g., .github, .git, docs"
-        />
-        <p className="text-xs text-muted-foreground mt-1">
-          Folders to exclude from the gallery
-        </p>
-      </div>
+      {saveError && <p role="alert" className="rounded-xl bg-red-500/10 px-3.5 py-2.5 text-sm text-red-500">{saveError}</p>}
 
-      <div>
-        <label className="block text-sm font-medium mb-2">
-          Image Extensions (comma separated)
-        </label>
-        <Input
-          type="text"
-          value={imageExtensions}
-          onChange={(e) => setImageExtensions(e.target.value)}
-          placeholder="e.g., .png, .jpg, .jpeg"
-        />
-        <p className="text-xs text-muted-foreground mt-1">
-          Supported image file extensions
-        </p>
-      </div>
-
-      {saveError && (
-        <div className="p-3 bg-destructive/10 border border-destructive rounded-md">
-          <p className="text-sm text-destructive">{saveError}</p>
-        </div>
-      )}
-
-      <div className="flex gap-2 pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          className="flex-1"
-        >
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={onCancel} className="flex-1">
           Cancel
         </Button>
-        <Button
-          type="submit"
-          disabled={!canSave || saving}
-          className="flex-1"
-          title={
-            shaError
-              ? `Cannot save: ${shaError}`
-              : !repoOwner || !repoName
-              ? 'Please fill in repository details'
-              : !branch
-              ? 'Please specify a branch'
-              : ''
-          }
-        >
-          {saving ? (
-            <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Saving...
-            </>
-          ) : (
-            'Save Collection'
-          )}
+        <Button type="submit" disabled={!canSave || saving} className="flex-1">
+          {saving ? <><Loader2 className="w-4 h-4 animate-spin" />Adding…</> : 'Add collection'}
         </Button>
       </div>
     </form>
