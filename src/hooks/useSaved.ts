@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ThumbnailSize, WallpaperImage } from '../types';
 import { getThumbnailUrl } from '../lib/github-api';
 
@@ -31,6 +31,8 @@ function writeSaved(items: SavedWallpaper[]): void {
 /** Wallpapers the visitor hearted, kept in this browser across collections. */
 export function useSaved(thumbnailSize: ThumbnailSize) {
   const [saved, setSaved] = useState<SavedWallpaper[]>(readSaved);
+  // The latest list, so two quick toggles never work from the same stale copy.
+  const latest = useRef(saved);
 
   const savedUrls = useMemo(() => new Set(saved.map((item) => item.url)), [saved]);
 
@@ -43,12 +45,14 @@ export function useSaved(thumbnailSize: ThumbnailSize) {
 
   /** Returns true when the image is now saved. */
   const toggleSaved = useCallback((image: WallpaperImage): boolean => {
-    const willSave = !savedUrls.has(image.url);
-    const next = willSave ? [toRecord(image), ...saved] : saved.filter((item) => item.url !== image.url);
+    const current = latest.current;
+    const willSave = !current.some((item) => item.url === image.url);
+    const next = willSave ? [toRecord(image), ...current] : current.filter((item) => item.url !== image.url);
+    latest.current = next;
     setSaved(next);
     writeSaved(next);
     return willSave;
-  }, [saved, savedUrls]);
+  }, []);
 
   return { savedImages, savedCount: saved.length, isSaved, toggleSaved };
 }
