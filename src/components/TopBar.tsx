@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Coffee, Moon, Sun } from 'lucide-react';
 import { GitHubIcon, XIcon } from './BrandIcons';
+import { BrandMark } from './BrandMark';
 import { SearchBar } from './SearchBar';
 import { SITE_LINKS } from '../lib/links';
 import { ui } from '../lib/ui';
@@ -21,7 +22,8 @@ export function TopBar({ repoSwitcher, search, onSearchChange, searchPlaceholder
     <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-2.5 sm:px-6 md:h-[60px] md:flex-nowrap md:py-0">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 md:flex-none">
-          <a href="/" className="whitespace-nowrap font-mono text-[15px] font-semibold tracking-wide" aria-label="WALL·E home">
+          <a href="/" className="flex items-center gap-2 whitespace-nowrap font-mono text-[15px] font-semibold tracking-wide" aria-label="WALL·E home">
+            <BrandMark />
             WALL·E
           </a>
           <span className="text-lg font-light text-muted-foreground/60" aria-hidden="true">/</span>
