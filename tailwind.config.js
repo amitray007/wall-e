@@ -1,12 +1,19 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
+  // A tap leaves :hover stuck on touch screens, so hover styles need a real pointer.
+  future: { hoverOnlyWhenSupported: true },
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
     extend: {
+      screens: {
+        // Same query as PHONE_QUERY in src/lib/phone.ts. It comes after the width screens, so it wins in landscape.
+        phone: { raw: '(max-width: 639.98px), (max-height: 500px) and (pointer: coarse)' },
+        touch: { raw: '(hover: none)' },
+      },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'Monaco', 'Courier New', 'monospace'],

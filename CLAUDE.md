@@ -139,6 +139,15 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 - **OptimizedImageModal.tsx** - Full-screen preview: arrow keys and swipe, save (S), copy link, more-in-category strip; screen-sized preview, neighbours preloaded
 - **InlineNotice.tsx** - In-flow banners for a repo opened from a link and for a low rate limit
 
+#### Phone Layout
+The `phone:` screen (`tailwind.config.js`, same query as `PHONE_QUERY` in `src/lib/phone.ts`) covers phones in both orientations. `touch:` covers any screen without hover. Wider windows must not change when you edit these.
+- **TabBar.tsx** - Bottom navigation: Browse, Search, Collections, Saved. The top bar scrolls away except the category chips (`.top-bar` in `src/index.css`)
+- **Modal.tsx** and **Popover.tsx** - Become bottom sheets on phones, so a new dialog or menu gets the phone layout for free. `useSheet` adds pull down to close and the exit animation
+- **useOverlay** (`src/hooks/useOverlay.ts`) - Every dialog, sheet and phone viewer uses it: focus in and back, Escape, Tab trap, page scroll lock, and the back button (`src/lib/overlays.ts` holds one history entry per open level)
+- **PhoneViewer.tsx** - Full-screen image view; gestures live in `src/lib/viewer-gestures.ts` and write transforms directly
+- **useKeyboardInset** - Sets `--keyboard`, the height the on-screen keyboard covers
+- **`tap-target`** class - 44px touch area around a control that looks smaller
+
 #### State Management
 - **useTheme** (`src/hooks/useTheme.ts`) - Dark/light mode with localStorage persistence
 - **useInfiniteScroll** (`src/hooks/useInfiniteScroll.ts`) - Pagination logic, 20 images per page

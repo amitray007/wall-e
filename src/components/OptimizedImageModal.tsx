@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Link2, Loader2, X } from 'lucide-react';
 import { getPreviewUrl } from '../lib/github-api';
+import { useIsPhone } from '../hooks/useIsPhone';
+import { preloadImage, useSharpImage } from '../hooks/useSharpImage';
 import type { WallpaperImage } from '../types';
 import { fileExtension, formatBytes } from '../lib/filters';
 import { cn } from '../lib/utils';
+import { PhoneViewer } from './PhoneViewer';
 
-interface OptimizedImageModalProps {
+export interface OptimizedImageModalProps {
   images: WallpaperImage[];
   index: number;
   related: WallpaperImage[];
   onIndexChange: (index: number) => void;
   onOpenRelated: (image: WallpaperImage) => void;
   onClose: () => void;
-  onDownload: (image: WallpaperImage) => void;
+  onDownload: (image: WallpaperImage) => Promise<void>;
   isSaved: (image: WallpaperImage) => boolean;
   onToggleSaved: (image: WallpaperImage) => void;
   onCopyLink: (image: WallpaperImage) => void;
@@ -22,27 +25,7 @@ const SWIPE_PX = 50;
 const action = 'inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium text-zinc-100 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70';
 const navButton = 'absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-zinc-100 hover:bg-white/20 md:grid';
 
-function preload(url: string, onLoad?: () => void, onError?: () => void): HTMLImageElement {
-  const img = new Image();
-  if (onLoad) img.onload = onLoad;
-  if (onError) img.onerror = onError;
-  img.src = url;
-  return img;
-}
-
-/** Thumbnail first (already cached), then a screen-sized preview; the original only if the proxy fails. */
-function useSharpImage(image: WallpaperImage) {
-  const [src, setSrc] = useState(image.thumbnailUrl);
-  useEffect(() => {
-    setSrc(image.thumbnailUrl);
-    const preview = getPreviewUrl(image.url);
-    const img = preload(preview, () => setSrc(preview), () => setSrc(image.url));
-    return () => { img.onload = null; img.onerror = null; };
-  }, [image]);
-  return { src, isSharp: src !== image.thumbnailUrl };
-}
-
-export function OptimizedImageModal(props: OptimizedImageModalProps) {
+function WideViewer(props: OptimizedImageModalProps) {
   const { images, index, related, onIndexChange, onOpenRelated, onClose, onDownload, isSaved, onToggleSaved, onCopyLink } = props;
   const image = images[index];
   const { src, isSharp } = useSharpImage(image);
@@ -57,7 +40,7 @@ export function OptimizedImageModal(props: OptimizedImageModalProps) {
   };
 
   useEffect(() => {
-    [images[index - 1], images[index + 1]].forEach((neighbour) => neighbour && preload(getPreviewUrl(neighbour.url)));
+    [images[index - 1], images[index + 1]].forEach((neighbour) => neighbour && preloadImage(getPreviewUrl(neighbour.url)));
   }, [images, index]);
 
   useEffect(() => {
@@ -172,6 +155,11 @@ export function OptimizedImageModal(props: OptimizedImageModalProps) {
       )}
     </div>
   );
+}
+
+/** Full-screen preview of one wallpaper, with its own layout and gestures on phones. */
+export function OptimizedImageModal(props: OptimizedImageModalProps) {
+  return useIsPhone() ? <PhoneViewer {...props} /> : <WideViewer {...props} />;
 }
 
 export default OptimizedImageModal;

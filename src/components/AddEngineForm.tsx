@@ -11,6 +11,9 @@ interface AddEngineFormProps {
   onCancel: () => void;
 }
 
+/** Repo names and folders are not prose, so the phone keyboard must not correct them. */
+const PLAIN_TEXT = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false } as const;
+
 function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
   return (
     <div>
@@ -234,6 +237,9 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
           onChange={(e) => handleRepoUrlChange(e.target.value)}
           placeholder="owner/repo or github.com/owner/repo"
           autoFocus
+          inputMode="url"
+          enterKeyHint="done"
+          {...PLAIN_TEXT}
           aria-invalid={Boolean(urlError || shaError)}
           className={urlError || shaError ? 'ring-2 ring-red-500/40' : ''}
         />
@@ -255,7 +261,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}
           aria-expanded={showAdvanced}
-          className="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium hover:bg-muted"
+          className="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium hover:bg-muted touch:active:bg-muted"
         >
           <ChevronRight className={cn('w-4 h-4 transition-transform', showAdvanced && 'rotate-90')} />
           Advanced
@@ -275,6 +281,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
                     setRepoUrl('');
                   }}
                   placeholder="octocat"
+                  {...PLAIN_TEXT}
                 />
               </Field>
               <Field label="Repository" htmlFor="repo-name">
@@ -287,12 +294,13 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
                     setRepoUrl('');
                   }}
                   placeholder="wallpapers"
+                  {...PLAIN_TEXT}
                 />
               </Field>
             </div>
 
             <Field label="Branch" htmlFor="repo-branch">
-              <Input id="repo-branch" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" required />
+              <Input id="repo-branch" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" required {...PLAIN_TEXT} />
             </Field>
 
             <Field label="Tree SHA" htmlFor="repo-sha" hint="Filled in automatically.">
@@ -316,11 +324,11 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
             </Field>
 
             <Field label="Skip folders" htmlFor="repo-excluded" hint="Comma separated.">
-              <Input id="repo-excluded" type="text" value={excludedFolders} onChange={(e) => setExcludedFolders(e.target.value)} placeholder=".github, docs" />
+              <Input id="repo-excluded" type="text" value={excludedFolders} onChange={(e) => setExcludedFolders(e.target.value)} placeholder=".github, docs" {...PLAIN_TEXT} />
             </Field>
 
             <Field label="File types" htmlFor="repo-extensions" hint="Comma separated.">
-              <Input id="repo-extensions" type="text" value={imageExtensions} onChange={(e) => setImageExtensions(e.target.value)} placeholder=".png, .jpg, .webp" />
+              <Input id="repo-extensions" type="text" value={imageExtensions} onChange={(e) => setImageExtensions(e.target.value)} placeholder=".png, .jpg, .webp" {...PLAIN_TEXT} />
             </Field>
           </div>
         )}
@@ -328,7 +336,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
 
       {saveError && <p role="alert" className="rounded-xl bg-red-500/10 px-3.5 py-2.5 text-sm text-red-500">{saveError}</p>}
 
-      <div className="flex gap-2">
+      <div className="sheet-actions flex gap-2">
         <Button type="button" variant="outline" onClick={onCancel} className="flex-1">
           Cancel
         </Button>

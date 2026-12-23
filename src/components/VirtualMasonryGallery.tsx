@@ -38,7 +38,7 @@ function canEvenEnd(columns: WallpaperImage[][]): boolean {
   });
 }
 
-const roundButton = `${ui.focus} pointer-events-auto grid h-9 w-9 place-items-center rounded-full bg-white/90 text-zinc-900 transition hover:scale-105 hover:bg-white`;
+const roundButton = `${ui.focus} tap-target pointer-events-auto grid h-9 w-9 place-items-center rounded-full bg-white/90 text-zinc-900 transition hover:scale-105 hover:bg-white`;
 
 function Pin({ image, actions, grow }: { image: WallpaperImage; actions: GalleryActions; grow: boolean }) {
   const saved = actions.isSaved(image);
@@ -55,7 +55,7 @@ function Pin({ image, actions, grow }: { image: WallpaperImage; actions: Gallery
         type="button"
         onClick={() => actions.onImageClick(image)}
         aria-label={`Open ${image.name}`}
-        className={`${ui.focus} absolute inset-0 cursor-zoom-in bg-black/0 transition-colors group-hover:bg-black/25`}
+        className={`${ui.focus} absolute inset-0 cursor-zoom-in bg-black/0 transition-colors group-hover:bg-black/25 touch:active:bg-black/25`}
       />
       <div className="pin-overlay pointer-events-none absolute inset-0 flex flex-col justify-between p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
         <div className="flex justify-end gap-2">

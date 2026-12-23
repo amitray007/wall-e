@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import type { ReactNode, WheelEvent } from 'react';
+import { isPhone } from '../lib/phone';
 import { cn } from '../lib/utils';
 import { ui } from '../lib/ui';
 
@@ -23,9 +25,18 @@ function scrollSideways(event: WheelEvent<HTMLElement>) {
 }
 
 export function CategoryChips({ items, selected, onSelect, label, className }: CategoryChipsProps) {
+  const row = useRef<HTMLElement>(null);
+
+  // A phone shows about three chips, so the chosen one moves to the middle.
+  useEffect(() => {
+    const chip = row.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row.current || !chip || !isPhone()) return;
+    row.current.scrollTo({ left: chip.offsetLeft - (row.current.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth' });
+  }, [selected]);
+
   return (
     <div className={cn('relative mx-auto max-w-[1920px]', className)}>
-      <nav aria-label={label} onWheel={scrollSideways} className="flex gap-2 overflow-x-auto px-4 pb-3 scrollbar-none sm:px-6">
+      <nav ref={row} aria-label={label} onWheel={scrollSideways} className="flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-3 scrollbar-none sm:px-6 phone:-mt-1 phone:pt-1">
         {items.map((item) => {
           const active = item.key === selected;
           return (

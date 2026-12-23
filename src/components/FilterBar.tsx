@@ -37,6 +37,7 @@ function FilterPill<K extends FilterKey>({ filterKey, controls }: { filterKey: K
   const active = value !== 'any';
   return (
     <Popover
+      title={FILTER_OPTIONS[filterKey].label}
       trigger={({ open, toggle }) => (
         <button type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} className={cn(ui.pill, active && ui.pillOn, open && !active && 'bg-muted')}>
           {active ? filterLabel(filterKey, value) : FILTER_OPTIONS[filterKey].label}
@@ -71,14 +72,15 @@ function SortPill({ sort, onSortChange }: Pick<FilterControls, 'sort' | 'onSortC
   const label = SORT_OPTIONS.find((option) => option.value === sort)?.label;
   return (
     <Popover
+      title="Sort by"
       align="end"
       trigger={({ open, toggle }) => (
-        <button type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} className={cn(ui.pill, open && 'bg-muted')}>
+        <button type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} className={cn(ui.pill, 'phone:max-w-full', open && 'bg-muted')}>
           <ArrowUpDown className="w-4 h-4 text-muted-foreground sm:hidden" aria-hidden="true" />
           <span className="hidden font-normal text-muted-foreground sm:inline">Sort:</span>
           <span className="sr-only sm:hidden">Sort:</span>
-          {label}
-          <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+          <span className="phone:truncate [@media(max-width:359px)]:sr-only">{label}</span>
+          <ChevronDown className="w-3.5 h-3.5 opacity-70 phone:hidden" aria-hidden="true" />
         </button>
       )}
     >
@@ -111,17 +113,17 @@ export function FilterBar(props: FilterBarProps) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 phone:flex-nowrap phone:portrait:w-full">
         <div className="hidden items-center gap-2 lg:flex">
           {(Object.keys(FILTER_OPTIONS) as FilterKey[]).map((key) => <FilterPill key={key} filterKey={key} controls={props} />)}
           <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
         </div>
-        <button type="button" onClick={onOpenSheet} className={cn(ui.pill, 'lg:hidden', activeCount > 0 && ui.pillOn)}>
+        <button type="button" onClick={onOpenSheet} className={cn(ui.pill, 'shrink-0 lg:hidden', activeCount > 0 && ui.pillOn)}>
           <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
           {activeCount ? `Filters · ${activeCount}` : 'Filters'}
         </button>
         <SortPill sort={props.sort} onSortChange={props.onSortChange} />
-        <div role="radiogroup" aria-label="Tile size" className="inline-flex gap-0.5 rounded-full bg-muted p-[3px]">
+        <div role="radiogroup" aria-label="Tile size" className="inline-flex gap-0.5 rounded-full bg-muted p-[3px] phone:ml-auto">
           {SIZES.map((size) => (
             <button
               key={size.value}
@@ -132,7 +134,7 @@ export function FilterBar(props: FilterBarProps) {
               title={size.label}
               onClick={() => onThumbnailSizeChange(size.value)}
               className={cn(
-                `${ui.focus} grid h-[30px] w-8 place-items-center rounded-full text-muted-foreground`,
+                `${ui.focus} tap-target grid h-[30px] w-8 place-items-center rounded-full text-muted-foreground phone:h-8 phone:w-9`,
                 thumbnailSize === size.value && 'bg-card text-foreground shadow-sm'
               )}
             >

@@ -17,7 +17,7 @@ export function InlineNotice({ leading, title, text, actionLabel, onAction, onDi
     <div role="status" className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-card p-3 ring-1 ring-inset ring-border sm:mx-6 sm:flex-nowrap">
       <div className="shrink-0">{leading}</div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{title}</p>
+        <p className="truncate font-medium phone:whitespace-normal">{title}</p>
         {text && <p className="text-sm text-muted-foreground">{text}</p>}
       </div>
       <button type="button" onClick={onAction} className={`${ui.solid} h-9 order-last w-full sm:order-none sm:w-auto`}>

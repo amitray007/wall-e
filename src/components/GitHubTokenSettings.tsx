@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, Eye, EyeOff, Check, Trash2, Loader2 } from 'lucide-react';
 import { Button } from './Button';
 import { Input } from './Input';
+import { isPhone } from '../lib/phone';
 import { 
   getGitHubToken, 
   saveGitHubToken, 
@@ -121,13 +122,18 @@ export function GitHubTokenSettings({ onTokenChanged }: GitHubTokenSettingsProps
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSave();
               }}
-              autoFocus
+              // A phone would open the keyboard over the link that explains where to get a token.
+              autoFocus={!isPhone()}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="done"
             />
             <button
               type="button"
               onClick={() => setShowToken(!showToken)}
               aria-label={showToken ? 'Hide token' : 'Show token'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground phone:right-0 phone:grid phone:h-11 phone:w-11 phone:place-items-center"
             >
               {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -166,7 +172,7 @@ export function GitHubTokenSettings({ onTokenChanged }: GitHubTokenSettingsProps
               href="https://github.com/settings/tokens/new?scopes=&description=WALL-E%20Gallery"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
+              className="tap-target inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
             >
               Create a token on GitHub
               <ExternalLink className="w-3 h-3" />
