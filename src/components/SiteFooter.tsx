@@ -3,11 +3,11 @@ import { GitHubIcon } from './BrandIcons';
 import { SITE_LINKS } from '../lib/links';
 import { ui } from '../lib/ui';
 
-const button = `${ui.focus} group inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors`;
+const button = `${ui.focus} group inline-flex h-10 items-center phone:h-11 gap-2 rounded-full px-4 text-sm font-medium transition-colors`;
 
 export function SiteFooter() {
   return (
-    <footer className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 pb-24 pt-14 text-center text-sm text-muted-foreground">
+    <footer className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 pb-24 pt-14 phone:pb-10 text-center text-sm text-muted-foreground">
       <div className="flex w-full flex-wrap items-center justify-center gap-2 border-t border-border pt-7">
         <a
           href={SITE_LINKS.repo}
@@ -28,7 +28,7 @@ export function SiteFooter() {
       </div>
       <p>
         Made by{' '}
-        <a href={SITE_LINKS.authorX} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">
+        <a href={SITE_LINKS.authorX} target="_blank" rel="noopener noreferrer" className="tap-target font-medium text-foreground hover:underline">
           {SITE_LINKS.authorHandle}
         </a>
       </p>

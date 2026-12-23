@@ -10,7 +10,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          'flex h-11 w-full rounded-xl border border-transparent bg-muted px-3.5 text-sm transition-colors sm:h-10',
+          'flex h-11 w-full rounded-xl border border-transparent bg-muted px-3.5 text-sm transition-colors sm:h-10 phone:h-11 phone:text-base',
           'placeholder:text-muted-foreground',
           'focus-visible:border-border focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
           'read-only:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',

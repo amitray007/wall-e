@@ -16,8 +16,11 @@ import { useInfiniteScroll } from './hooks/useInfiniteScroll';
 import { useSaved } from './hooks/useSaved';
 import { useStoredState } from './hooks/useStoredState';
 import { useToast } from './hooks/useToast';
+import { useIsPhone } from './hooks/useIsPhone';
+import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useEngine } from './contexts/EngineContext';
 import { useUrlEngine } from './hooks/useUrlEngine';
+import { TabBar } from './components/TabBar';
 import { TopBar } from './components/TopBar';
 import { RepoSwitcher } from './components/RepoSwitcher';
 import { CategoryChips } from './components/CategoryChips';
@@ -88,13 +91,17 @@ async function downloadImage(image: WallpaperImage): Promise<void> {
   link.download = image.name;
   document.body.appendChild(link);
   link.click();
-  window.URL.revokeObjectURL(url);
   link.remove();
+  // Phones read the file after the click, so the address must outlive it.
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
 }
 
 function App() {
   const toast = useToast();
+  const phone = useIsPhone();
   const { theme, toggleTheme } = useTheme();
+  useKeyboardInset();
+  const searchInput = useRef<HTMLInputElement>(null);
   const { activeEngine, setTemporaryEngine, addEngine, switchEngine, allEngines, isWaitingForUrlEngine, setUrlEngineResolved } = useEngine();
 
   const [allImages, setAllImages] = useState<WallpaperImage[]>([]);
@@ -257,6 +264,12 @@ function App() {
     setSelectedCategory(key === 'all' || key === 'saved' ? null : key);
     window.scrollTo({ top: 0 });
   }, []);
+
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    // The keyboard leaves half a screen on a phone, so the first matches must be in it.
+    if (phone) window.scrollTo({ top: 0 });
+  };
 
   const clearAll = () => {
     setSearch('');
@@ -466,7 +479,7 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background phone:pb-[calc(56px+env(safe-area-inset-bottom))]">
       {isAnalyticsEnabled && import.meta.env.VITE_UMAMI_URL && import.meta.env.VITE_UMAMI_ID && (
         <UmamiAnalytics url={import.meta.env.VITE_UMAMI_URL} websiteId={import.meta.env.VITE_UMAMI_ID} lazyLoad={true} />
       )}
@@ -483,12 +496,13 @@ function App() {
           />
         }
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={changeSearch}
+        searchInput={searchInput}
         searchPlaceholder={allImages.length ? `Search ${allImages.length.toLocaleString()} wallpapers` : 'Search wallpapers'}
         theme={theme}
         onToggleTheme={toggleTheme}
       >
-        <CategoryChips items={chipItems} selected={showingSaved ? 'saved' : selectedCategory?.split('/')[0] ?? 'all'} onSelect={selectChip} label="Categories" />
+        <CategoryChips items={phone ? chipItems.filter((item) => item.key !== 'saved') : chipItems} selected={showingSaved ? 'saved' : selectedCategory?.split('/')[0] ?? 'all'} onSelect={selectChip} label="Categories" />
       </TopBar>
 
       {urlLoadedEngine && (
@@ -533,8 +547,18 @@ function App() {
 
       {!showSkeleton && <SiteFooter />}
 
+      {phone && (
+        <TabBar
+          showingSaved={showingSaved}
+          onBrowse={() => (showingSaved ? selectChip('all') : window.scrollTo({ top: 0, behavior: 'smooth' }))}
+          onSearch={() => searchInput.current?.focus({ preventScroll: true })}
+          onCollections={() => setShowEnginesModal(true)}
+          onSaved={() => selectChip('saved')}
+        />
+      )}
+
       {viewer && (
-        <Suspense fallback={<ModalSkeleton />}>
+        <Suspense fallback={<ModalSkeleton kind="viewer" />}>
           <OptimizedImageModal
             images={viewer.images}
             index={viewer.index}
@@ -557,13 +581,13 @@ function App() {
       {support.visible && !viewer && !showFilterSheet && !showEnginesModal && !showSettingsModal && <SupportPrompt onSupport={support.supported} onDismiss={support.dismiss} />}
 
       {showEnginesModal && (
-        <Suspense fallback={<ModalSkeleton />}>
-          <EnginesModal isOpen={showEnginesModal} onClose={() => setShowEnginesModal(false)} />
+        <Suspense fallback={<ModalSkeleton kind="sheet" />}>
+          <EnginesModal isOpen={showEnginesModal} onClose={() => setShowEnginesModal(false)} onOpenToken={() => { setShowEnginesModal(false); setShowSettingsModal(true); }} />
         </Suspense>
       )}
 
       {showSettingsModal && (
-        <Suspense fallback={<ModalSkeleton />}>
+        <Suspense fallback={<ModalSkeleton kind="sheet" />}>
           <SettingsModal
             isOpen={showSettingsModal}
             onClose={() => {

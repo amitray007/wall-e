@@ -78,6 +78,38 @@
   .animate-in-up {
     animation: pop-up 160ms ease-out;
   }
+  /* Leaves a strip of the page in view and stays above the on-screen keyboard. */
+  .sheet-panel {
+    max-height: calc(100dvh - var(--keyboard, 0px) - env(safe-area-inset-top, 0px) - 24px);
+    --sheet-end: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Form buttons stay in view while the fields above them scroll. The offsets cancel the sheet's end padding. */
+  .sheet-panel .sheet-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--sheet-end));
+    margin-bottom: calc(-1 * var(--sheet-end));
+    padding: 12px 0 var(--sheet-end);
+    background: hsl(var(--card));
+  }
+  /* A field that scrolls into view stops above those buttons. */
+  .sheet-panel input {
+    scroll-margin-bottom: 84px;
+  }
+  /* A phone on its side has no room for both above the keyboard: the field wins, and Enter submits. */
+  @media (max-height: 500px) {
+    .sheet-panel .sheet-actions {
+      position: static;
+    }
+    .sheet-panel input {
+      scroll-margin-bottom: 8px;
+    }
+  }
+  .sheet-tall {
+    height: 100dvh;
+  }
+  .animate-in-slide {
+    animation: slide-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
   .animate-in-sheet {
     animation: sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
@@ -92,8 +124,44 @@
 @keyframes pop-up {
   from { opacity: 0; transform: translateY(6px); }
 }
+@keyframes slide-up {
+  from { transform: translateY(100%); }
+}
 @keyframes sheet-up {
   from { opacity: 0; transform: translateY(40px); }
+}
+
+/* Pull-to-refresh and scroll chaining would move the page behind an overlay. */
+.overlay-open, .overlay-open body {
+  overscroll-behavior: none;
+}
+
+@screen phone {
+  body {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  button, a, label {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  /* Only the category chips stay when the page scrolls; search stays too while it is in use. */
+  .top-bar {
+    --above-chips: 100px;
+    --above-search: 46px;
+    top: calc(-1 * var(--above-chips));
+    transition: top 200ms ease-out;
+  }
+  .top-bar[data-searching], .top-bar:has(input:focus) {
+    top: calc(-1 * var(--above-search));
+  }
+}
+/* A phone on its side has room for the brand and the search in one row. */
+@media (min-width: 768px) and (max-height: 500px) and (pointer: coarse) {
+  .top-bar {
+    --above-chips: 50px;
+    --above-search: 0px;
+  }
 }
 
 /* Touch screens have no hover: keep the save button visible on each tile, hide the rest. */
@@ -105,9 +173,17 @@
     display: none;
   }
   .pin .pin-save:not([aria-pressed='true']) {
-    background: rgb(0 0 0 / 0.35);
+    background: rgb(0 0 0 / 0.45);
     color: #fff;
-    backdrop-filter: blur(6px);
+  }
+  /* A 44px touch area around a control that looks smaller. */
+  .tap-target {
+    position: relative;
+  }
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
   }
 }
 
