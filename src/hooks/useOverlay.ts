@@ -31,6 +31,7 @@ function keepTabInside(event: KeyboardEvent, panel: HTMLElement): void {
  */
 export function useOverlay(panel: RefObject<HTMLElement | null>, onDismiss: () => void, initialFocus: RefObject<HTMLElement | null> = panel) {
   const [opener] = useState(findOpener);
+  const firstFocus = useRef(initialFocus);
   const dismiss = useRef(onDismiss);
   useEffect(() => { dismiss.current = onDismiss; });
   const releases = useRef<(() => void)[]>([]);
@@ -39,7 +40,7 @@ export function useOverlay(panel: RefObject<HTMLElement | null>, onDismiss: () =
   useEffect(() => {
     releases.current = [lockPageScroll(), pushBackLevel(() => dismiss.current())];
     // Keep a field's autoFocus.
-    if (!panel.current?.contains(document.activeElement)) initialFocus.current?.focus({ preventScroll: true });
+    if (!panel.current?.contains(document.activeElement)) firstFocus.current.current?.focus({ preventScroll: true });
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismiss.current();
@@ -52,7 +53,7 @@ export function useOverlay(panel: RefObject<HTMLElement | null>, onDismiss: () =
       const focusIsFree = !document.activeElement || document.activeElement === document.body;
       if (focusIsFree && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
-  }, [panel, initialFocus, opener, release]);
+  }, [panel, opener, release]);
 
   return release;
 }

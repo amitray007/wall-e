@@ -15,6 +15,8 @@ interface SheetOptions {
 }
 
 function slideAway(panel: HTMLElement, scrim: HTMLElement | null, speed: number, onDone: () => void): void {
+  // A new pull would cancel the exit and leave a closed sheet on screen.
+  panel.style.pointerEvents = 'none';
   const { y } = readTransform(panel);
   const height = panel.offsetHeight;
   // The rest of the way takes as long as the finger's own speed needs, within a quick exit.

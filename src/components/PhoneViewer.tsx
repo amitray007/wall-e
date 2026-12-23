@@ -87,7 +87,8 @@ export function PhoneViewer({ images, index, related, onIndexChange, onOpenRelat
   const saved = isSaved(image);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [zoomedUrl, setZoomedUrl] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
+  const [downloadingUrl, setDownloadingUrl] = useState<string | null>(null);
+  const downloading = downloadingUrl === image.url;
 
   const viewer = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -153,9 +154,9 @@ export function PhoneViewer({ images, index, related, onIndexChange, onOpenRelat
   });
 
   const download = async () => {
-    setDownloading(true);
+    setDownloadingUrl(image.url);
     await onDownload(image);
-    setDownloading(false);
+    setDownloadingUrl((current) => (current === image.url ? null : current));
   };
 
   return (
@@ -191,7 +192,7 @@ export function PhoneViewer({ images, index, related, onIndexChange, onOpenRelat
         inert={chromeHidden}
         className={cn('pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-200 [&>*]:pointer-events-auto', chromeHidden && 'opacity-0')}
       >
-        <div className="flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent pb-4 pl-[max(8px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[calc(6px+env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2 bg-gradient-to-b from-black/75 via-black/50 to-transparent pb-8 pl-[max(8px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[calc(6px+env(safe-area-inset-top))]">
           <button type="button" onClick={close} className={round} aria-label="Close">
             <X className="h-[22px] w-[22px]" />
           </button>
@@ -200,7 +201,7 @@ export function PhoneViewer({ images, index, related, onIndexChange, onOpenRelat
           {index < images.length - 1 && <button type="button" onClick={() => step(1)} className="sr-only">Next wallpaper</button>}
         </div>
 
-        <div className="space-y-3 bg-gradient-to-t from-black/85 via-black/60 to-transparent pb-[calc(12px+env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-8 landscape:flex landscape:items-center landscape:gap-3 landscape:space-y-0">
+        <div className="space-y-3 bg-gradient-to-t from-black/85 via-black/70 via-70% to-transparent pb-[calc(12px+env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-14 landscape:flex landscape:items-center landscape:gap-3 landscape:space-y-0">
           <div className="flex min-w-0 flex-1 items-center gap-1">
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{image.name.replace(/\.[^.]+$/, '')}</p>

@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { FILTER_OPTIONS } from '../lib/filters';
 import type { FilterKey } from '../lib/filters';
 import type { FilterControls } from './FilterBar';
+import { useIsPhone } from '../hooks/useIsPhone';
 import { useSheet } from '../hooks/useSheet';
 import { cn } from '../lib/utils';
 import { ui } from '../lib/ui';
@@ -20,7 +21,8 @@ const tileOn = 'bg-foreground/[0.06] ring-2 ring-foreground';
 
 /** Phone layout for the filters: each option is a tile with its result count. Sort stays in the toolbar. */
 export function FilterSheet({ resultCount, onClose, filters, onFilterChange, facetCount }: FilterSheetProps) {
-  const { panel, scrim, close } = useSheet({ onClose, isSheet: true });
+  const phone = useIsPhone();
+  const { panel, scrim, close } = useSheet({ onClose, isSheet: phone });
 
   const keys = Object.keys(FILTER_OPTIONS) as FilterKey[];
   const hasFilters = keys.some((key) => filters[key] !== 'any');
@@ -34,7 +36,10 @@ export function FilterSheet({ resultCount, onClose, filters, onFilterChange, fac
         aria-modal="true"
         aria-label="Filters"
         tabIndex={-1}
-        className="sheet-panel absolute inset-x-0 bottom-0 mx-auto flex flex-col phone:max-w-[640px] rounded-t-3xl bg-card shadow-2xl outline-none animate-in-sheet phone:animate-in-slide"
+        className={cn(
+          'absolute inset-x-0 bottom-0 mx-auto flex flex-col rounded-t-3xl bg-card shadow-2xl outline-none',
+          phone ? 'sheet-panel max-w-[640px] animate-in-slide' : 'max-h-[86vh] animate-in-sheet'
+        )}
       >
         <div className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border phone:bg-foreground/20" aria-hidden="true" />
         <div className="flex items-center gap-2 px-5 pb-2 pt-2">

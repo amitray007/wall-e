@@ -43,8 +43,17 @@ function queueSync(): void {
   window.setTimeout(syncHistory);
 }
 
-window.addEventListener('popstate', () => {
+// A reload keeps the history state but closes every overlay.
+if (historyDepth() > 0) {
+  window.history.replaceState({ ...window.history.state, [DEPTH_KEY]: 0 }, '');
+  window.history.scrollRestoration = 'auto';
+}
+
+window.addEventListener('popstate', (event) => {
   const depth = historyDepth();
+  // A step between overlay levels is not a navigation, so useUrlEngine must not load the link again.
+  // This listener comes first, because the module loads before any component mounts.
+  if (traversing || depth !== levels.length) event.stopImmediatePropagation();
   if (depth === 0) window.history.scrollRestoration = 'auto';
   if (traversing) {
     traversing = false;
