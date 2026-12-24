@@ -22,7 +22,9 @@ const CUT_WINDOW = 10;
  * How many of a segment's last images wait off the page until it closes. Only these may stretch
  * to level the columns, so a wide screen needs several for each column.
  */
-const HOLD_BACK = 30;
+function heldBack(columns: number): number {
+  return Math.max(30, columns * 5);
+}
 
 /** Tiles at the end of each column that may grow to line up the bottoms. */
 const GROW_TILES = 3;
@@ -148,7 +150,7 @@ export function extendLayout(previous: FeedLayout | null, images: WallpaperImage
     open = [];
   }
 
-  const until = hasMore ? Math.min(images.length, start + segmentSize - HOLD_BACK) : images.length;
+  const until = hasMore ? Math.min(images.length, start + segmentSize - heldBack(columns)) : images.length;
   const added = images.slice(start + open.length, until);
   if (added.length) segments.push({ closed: false, even: false, tiles: placeAfter(open, added, options) });
   else if (last && open.length) segments.push(last);

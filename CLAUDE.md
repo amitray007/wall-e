@@ -78,7 +78,7 @@ curl -s https://api.github.com/repos/{owner}/{repo}/branches/{branch} | grep '"s
 The app fetches repository trees once per engine and caches them for the session:
 
 1. **GitHub API** (`src/lib/github-api.ts:fetchRepoTree()`) - Fetches recursive tree structure
-2. **Per-engine cache** (`engineCache` Map) - Each engine's data cached separately
+2. **Per-engine cache** (`treeCache` Map) - Each engine's data cached separately
 3. **Request deduplication** (`inflightRequests` Map) - Prevents concurrent duplicate API calls
 4. **Client-side operations** - All filtering, searching, sorting happen on cached data
 
@@ -124,7 +124,7 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 - **Intersection Observer** - Images load 200px before entering viewport
 - **Flexbox masonry** - Each image goes into the shortest column (`extendLayout` in `src/lib/gallery-layout.ts`), using thumbnail shapes recorded in `src/lib/aspect-ratios.ts`. A placed image keeps its segment, column and shape, so new pages never move what is on screen. A thumbnail that arrives after its tile was placed is cropped to the tile
 - **Measured pages** - `useMeasuredImages` loads a new page's thumbnails before placing it (at most 1.5 s), and the scroll trigger pauses meanwhile
-- **Even segment ends** - `extendLayout` ends each segment where the columns are most even (within the last 10 images, and the last 30 wait off the page until then); the last tiles of short columns stretch slightly so the edge above a discovery band is flat
+- **Even segment ends** - `extendLayout` ends each segment where the columns are most even (within the last 10 images). The last 30 or more images of a segment wait off the page until it closes; the last tiles of short columns stretch slightly so the edge above a discovery band is flat
 
 **Result:** 99.5% bandwidth reduction, 90% memory reduction (see PERFORMANCE.md for details)
 
