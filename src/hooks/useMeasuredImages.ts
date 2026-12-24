@@ -4,6 +4,8 @@ import { knownRatio, recordRatio } from '../lib/aspect-ratios';
 
 /** How long an image may keep its page waiting for its thumbnail before it is placed with a guessed shape. */
 const MAX_WAIT_MS = 1500;
+/** Timers may fire a little early; without this slack nothing would expire and the feed would stop. */
+const TIMER_SLACK_MS = 50;
 
 /**
  * Returns the leading images whose thumbnail shape is known, so the masonry layout
@@ -47,7 +49,7 @@ export function useMeasuredImages(images: WallpaperImage[]): WallpaperImage[] {
 
     const deadlines = pending.map((image) => (firstSeen.current.get(image.url) ?? now) + MAX_WAIT_MS);
     const timer = window.setTimeout(() => {
-      const expired = Date.now();
+      const expired = Date.now() + TIMER_SLACK_MS;
       for (const image of pending) {
         if (knownRatio(image.url) === undefined && (firstSeen.current.get(image.url) ?? expired) + MAX_WAIT_MS <= expired) {
           givenUp.current.add(image.url);

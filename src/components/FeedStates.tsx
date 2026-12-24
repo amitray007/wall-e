@@ -187,6 +187,19 @@ export function LoadError({ message, fromLink, onRetry, onPickCollection }: Load
   );
 }
 
+/** Replaces the page after a crash; most often a tab that was open across a deploy. */
+export function PageCrash() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background">
+      <StatePanel
+        title="This page needs a reload"
+        text="WALL·E may have been updated while it was open. Your saved wallpapers are safe."
+        actions={<button type="button" className={ui.solid} onClick={() => window.location.reload()}>Reload</button>}
+      />
+    </div>
+  );
+}
+
 function useCountdown(resetAt: number | null): string | null {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

@@ -27,15 +27,18 @@ export function useUrlEngine(options: UseUrlEngineOptions = {}) {
   });
 
   const hasProcessedUrl = useRef(false);
+  const latestOptions = useRef(options);
+  useEffect(() => { latestOptions.current = options; });
 
   const loadEngineFromUrl = useCallback(async () => {
     // Only process once
     if (hasProcessedUrl.current) return;
+    hasProcessedUrl.current = true;
 
     // Check if URL has engine parameters
     if (!hasEngineInUrl()) {
       // No URL engine - mark as resolved
-      options.onResolved?.();
+      latestOptions.current.onResolved?.();
       return;
     }
 
@@ -43,12 +46,11 @@ export function useUrlEngine(options: UseUrlEngineOptions = {}) {
     if (!urlInfo) {
       const error = "Invalid repository format in URL";
       setState({ loading: false, error, engine: null });
-      options.onError?.(error);
-      options.onResolved?.();
+      latestOptions.current.onError?.(error);
+      latestOptions.current.onResolved?.();
       return;
     }
 
-    hasProcessedUrl.current = true;
     setState({ loading: true, error: null, engine: null });
 
     try {
@@ -101,7 +103,7 @@ export function useUrlEngine(options: UseUrlEngineOptions = {}) {
       };
 
       setState({ loading: false, error: null, engine });
-      options.onEngineLoaded?.(engine);
+      latestOptions.current.onEngineLoaded?.(engine);
       // Note: onResolved is called by onEngineLoaded handler via setTemporaryEngine
     } catch (error) {
       const errorMessage =
@@ -109,26 +111,14 @@ export function useUrlEngine(options: UseUrlEngineOptions = {}) {
           ? error.message
           : "Failed to load repository from URL";
       setState({ loading: false, error: errorMessage, engine: null });
-      options.onError?.(errorMessage);
-      options.onResolved?.();
+      latestOptions.current.onError?.(errorMessage);
+      latestOptions.current.onResolved?.();
     }
-  }, [options]);
+  }, []);
 
   // Load engine from URL on mount
   useEffect(() => {
     loadEngineFromUrl();
-  }, [loadEngineFromUrl]);
-
-  // Handle browser back/forward navigation
-  useEffect(() => {
-    const handlePopState = () => {
-      // Reset the processed flag to allow reprocessing
-      hasProcessedUrl.current = false;
-      loadEngineFromUrl();
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
   }, [loadEngineFromUrl]);
 
   return state;

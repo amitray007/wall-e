@@ -129,7 +129,7 @@ GitHub API:
 https://api.github.com/repos/{owner}/{repo}/git/trees/{sha}?recursive=1
 
 Raw Images:
-https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}
+https://raw.githubusercontent.com/{owner}/{repo}/{sha}/{path}
 
 Optimized Thumbnails:
 https://wsrv.nl/?url={encoded-url}&w={width}&q={quality}&output=webp

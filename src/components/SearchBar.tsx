@@ -19,6 +19,7 @@ export function SearchBar({ value, onChange, placeholder = 'Search wallpapers', 
 
   useEffect(() => {
     const focusOnShortcut = (event: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
       if ((event.key === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) {
         event.preventDefault();

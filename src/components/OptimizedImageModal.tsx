@@ -2,9 +2,11 @@ import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Link2, Loader2, X } from 'lucide-react';
 import { getPreviewUrl } from '../lib/github-api';
 import { useIsPhone } from '../hooks/useIsPhone';
+import { useOverlay } from '../hooks/useOverlay';
 import { preloadImage, useSharpImage } from '../hooks/useSharpImage';
 import type { WallpaperImage } from '../types';
 import { fileExtension, formatBytes } from '../lib/filters';
+import { wallpaperKey } from '../lib/identity';
 import { cn } from '../lib/utils';
 import { PhoneViewer } from './PhoneViewer';
 
@@ -22,6 +24,8 @@ export interface OptimizedImageModalProps {
 }
 
 const SWIPE_PX = 50;
+/** Stepping faster than this passes images by, so their neighbours are not worth loading. */
+const PRELOAD_AFTER_MS = 250;
 const action = 'inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium text-zinc-100 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70';
 const navButton = 'absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-zinc-100 hover:bg-white/20 md:grid';
 
@@ -30,9 +34,13 @@ function WideViewer(props: OptimizedImageModalProps) {
   const image = images[index];
   const { src, isSharp } = useSharpImage(image);
   const saved = isSaved(image);
+  const isCurrent = (item: WallpaperImage) => wallpaperKey(item) === wallpaperKey(image);
   const touchX = useRef<number | null>(null);
+  const viewer = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const currentThumb = useRef<HTMLButtonElement>(null);
+
+  useOverlay(viewer, onClose, closeButton);
 
   const step = (delta: number) => {
     const next = index + delta;
@@ -40,7 +48,10 @@ function WideViewer(props: OptimizedImageModalProps) {
   };
 
   useEffect(() => {
-    [images[index - 1], images[index + 1]].forEach((neighbour) => neighbour && preloadImage(getPreviewUrl(neighbour.url)));
+    const timer = window.setTimeout(() => {
+      [images[index - 1], images[index + 1]].forEach((neighbour) => neighbour && preloadImage(getPreviewUrl(neighbour.url)));
+    }, PRELOAD_AFTER_MS);
+    return () => window.clearTimeout(timer);
   }, [images, index]);
 
   useEffect(() => {
@@ -48,17 +59,10 @@ function WideViewer(props: OptimizedImageModalProps) {
   }, [image]);
 
   useEffect(() => {
-    closeButton.current?.focus();
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
-
-  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-      else if (event.key === 'ArrowRight') step(1);
+      if (event.key === 'ArrowRight') step(1);
       else if (event.key === 'ArrowLeft') step(-1);
-      else if (event.key.toLowerCase() === 's' && !event.metaKey && !event.ctrlKey) onToggleSaved(image);
+      else if (event.key.toLowerCase() === 's' && !event.metaKey && !event.ctrlKey && !event.repeat) onToggleSaved(image);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -72,7 +76,7 @@ function WideViewer(props: OptimizedImageModalProps) {
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={image.name} className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] bg-[#070708] text-zinc-100 animate-in-fade">
+    <div ref={viewer} role="dialog" aria-modal="true" aria-label={image.name} tabIndex={-1} className="fixed inset-0 z-50 grid outline-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] bg-[#070708] text-zinc-100 animate-in-fade">
       <div className="flex items-center justify-between px-4 py-3 sm:px-5">
         <span className="font-mono text-xs text-zinc-400">{index + 1} / {images.length}</span>
         <span className="hidden font-mono text-[11px] text-zinc-500 md:block">← → browse · S save · Esc close</span>
@@ -143,9 +147,9 @@ function WideViewer(props: OptimizedImageModalProps) {
                 type="button"
                 onClick={() => onOpenRelated(item)}
                 aria-label={`Open ${item.name}`}
-                ref={item.url === image.url ? currentThumb : undefined}
-                aria-current={item.url === image.url}
-                className={cn('h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-white/5 opacity-60 transition hover:opacity-100', item.url === image.url && 'opacity-100 ring-2 ring-inset ring-zinc-100')}
+                ref={isCurrent(item) ? currentThumb : undefined}
+                aria-current={isCurrent(item)}
+                className={cn('h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-white/5 opacity-60 transition hover:opacity-100', isCurrent(item) && 'opacity-100 ring-2 ring-inset ring-zinc-100')}
               >
                 <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
               </button>

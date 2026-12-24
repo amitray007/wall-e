@@ -4,6 +4,29 @@
 
 const TOKEN_STORAGE_KEY = 'github-api-token';
 
+// A token GitHub answered with 401. Requests go without it until it is replaced or removed.
+let rejectedToken: string | null = null;
+const tokenListeners = new Set<() => void>();
+
+function notifyTokenListeners(): void {
+  tokenListeners.forEach((listener) => listener());
+}
+
+export function subscribeToToken(listener: () => void): () => void {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
+}
+
+/** Whether the saved token is expired or revoked. */
+export function isTokenRejected(): boolean {
+  return rejectedToken !== null && rejectedToken === getGitHubToken();
+}
+
+export function markTokenRejected(token: string): void {
+  rejectedToken = token;
+  notifyTokenListeners();
+}
+
 /**
  * Get stored GitHub token
  */
@@ -22,6 +45,8 @@ export function getGitHubToken(): string | null {
 export function saveGitHubToken(token: string): void {
   try {
     localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
+    rejectedToken = null;
+    notifyTokenListeners();
   } catch (error) {
     console.error('Failed to save GitHub token:', error);
     throw new Error('Failed to save token');
@@ -34,6 +59,7 @@ export function saveGitHubToken(token: string): void {
 export function removeGitHubToken(): void {
   try {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
+    notifyTokenListeners();
   } catch (error) {
     console.error('Failed to remove GitHub token:', error);
   }
@@ -111,7 +137,7 @@ export async function validateTokenWithAPI(token: string): Promise<{ valid: bool
 export function getAuthHeaders(): HeadersInit {
   const token = getGitHubToken();
   
-  if (token) {
+  if (token && !isTokenRejected()) {
     return {
       'Authorization': `Bearer ${token}`,
       'Accept': 'application/vnd.github+json',

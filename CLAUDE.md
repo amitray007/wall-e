@@ -58,7 +58,7 @@ The app supports multiple wallpaper sources called "engines". Each engine repres
   repoOwner: string;             // GitHub username
   repoName: string;              // Repository name
   branch: string;                // Branch to fetch from (usually "main")
-  treeSha: string;               // Git commit SHA (40-char hex)
+  treeSha: string;               // Git commit SHA (40-char hex); the file list and the images both come from it
   excludedFolders: string[];     // Folders to ignore (e.g., [".github", "docs"])
   imageExtensions: string[];     // Supported formats (e.g., [".png", ".jpg"])
   isDefault: boolean;            // True for built-in engines
@@ -78,11 +78,12 @@ curl -s https://api.github.com/repos/{owner}/{repo}/branches/{branch} | grep '"s
 The app fetches repository trees once per engine and caches them for the session:
 
 1. **GitHub API** (`src/lib/github-api.ts:fetchRepoTree()`) - Fetches recursive tree structure
-2. **Per-engine cache** (`engineCache` Map) - Each engine's data cached separately
+2. **Per-engine cache** (`treeCache` Map) - Each engine's data cached separately
 3. **Request deduplication** (`inflightRequests` Map) - Prevents concurrent duplicate API calls
 4. **Client-side operations** - All filtering, searching, sorting happen on cached data
 
 **Cache Management:**
+- Cached per repo, branch and commit, so saving an opened link does not load it again
 - Cache cleared when switching engines
 - Each engine can maintain its own cache simultaneously
 - No automatic refresh (requires page reload or engine re-selection)
@@ -103,7 +104,7 @@ The app uses a **three-tier image loading strategy** to handle heavy wallpapers:
 
 #### 2. Progressive Loading Components
 - **ProgressiveImage** (`src/components/ProgressiveImage.tsx`) - Shows skeleton → thumbnail with blur → sharp
-- **VirtualMasonryGallery** (`src/components/VirtualMasonryGallery.tsx`) - Gallery uses thumbnails only, column count adjusts based on thumbnail size
+- **MasonrySegment** (`src/components/MasonrySegment.tsx`) - One block of the gallery: thumbnails only, and its tiles are on the page only within 2000px of the screen
 - **OptimizedImageModal** (`src/components/OptimizedImageModal.tsx`) - Lazy-loaded; shows the cached thumbnail blurred at full size, then a screen-sized proxy preview (`getPreviewUrl`, max 3840px). Open and Download use the original file
 
 #### 3. Code Splitting & Lazy Loading
@@ -121,9 +122,9 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 #### 4. Rendering Strategy
 - **Infinite scroll** (`src/hooks/useInfiniteScroll.ts`) - Loads 20 images per batch
 - **Intersection Observer** - Images load 200px before entering viewport
-- **Flexbox masonry** - Each image goes into the shortest column (`useBalancedColumns` in `VirtualMasonryGallery.tsx`), using thumbnail shapes recorded in `src/lib/aspect-ratios.ts`. A placed image keeps its column, so new pages never move what is on screen
+- **Flexbox masonry** - Each image goes into the shortest column (`extendLayout` in `src/lib/gallery-layout.ts`), using thumbnail shapes recorded in `src/lib/aspect-ratios.ts`. A placed image keeps its segment, column and shape, so new pages never move what is on screen. A thumbnail that arrives after its tile was placed is cropped to the tile
 - **Measured pages** - `useMeasuredImages` loads a new page's thumbnails before placing it (at most 1.5 s), and the scroll trigger pauses meanwhile
-- **Even segment ends** - `splitSegments` in `src/lib/gallery-layout.ts` ends each segment where the columns are most even (within the last 10 images); the last tiles of short columns then stretch slightly so the edge above a discovery band is flat
+- **Even segment ends** - `extendLayout` ends each segment where the columns are most even (within the last 10 images). The last 30 or more images of a segment wait off the page until it closes; the last tiles of short columns stretch slightly so the edge above a discovery band is flat
 
 **Result:** 99.5% bandwidth reduction, 90% memory reduction (see PERFORMANCE.md for details)
 
@@ -134,10 +135,11 @@ Vite manual chunks configured in `vite.config.ts` for `react-vendor` and `icons`
 - **TopBar.tsx** - Brand, `RepoSwitcher`, search (⌘K or `/`), social links, optional Buy Me a Coffee button, theme toggle; `CategoryChips` render inside it
 - **FilterBar.tsx** / **FilterSheet.tsx** - Title, count, Clear all, File type and File size filters with live counts, sort, tile size; the sheet is the phone layout
 - **WallpaperFeed.tsx** - Splits the feed into masonry segments of up to 60 images that end on an even edge, and places `DiscoveryBand` suggestions between them
-- **VirtualMasonryGallery.tsx** - Pinterest-style tiles (thumbnails only) with save and download
+- **MasonrySegment.tsx** - Pinterest-style tiles (thumbnails only) with save and download. Tiles are memoized: pass them stable callbacks (`useStableCallback`)
 - **FeedStates.tsx** - Context-aware endings and empty states (no results, nothing saved, empty repo, load error, rate limit) built on `StatePanel`
 - **OptimizedImageModal.tsx** - Full-screen preview: arrow keys and swipe, save (S), copy link, more-in-category strip; screen-sized preview, neighbours preloaded
-- **InlineNotice.tsx** - In-flow banners for a repo opened from a link and for a low rate limit
+- **InlineNotice.tsx** - In-flow banners for a repo opened from a link, a low rate limit, a rejected token and a partial file list
+- **ErrorBoundary.tsx** - Wraps the app, so a crash or a missing script after a deploy offers a reload instead of a blank page
 
 #### Phone Layout
 The `phone:` screen (`tailwind.config.js`, same query as `PHONE_QUERY` in `src/lib/phone.ts`) covers phones in both orientations. `touch:` covers any screen without hover. Wider windows must not change when you edit these.
@@ -151,7 +153,7 @@ The `phone:` screen (`tailwind.config.js`, same query as `PHONE_QUERY` in `src/l
 #### State Management
 - **useTheme** (`src/hooks/useTheme.ts`) - Dark/light mode with localStorage persistence
 - **useInfiniteScroll** (`src/hooks/useInfiniteScroll.ts`) - Pagination logic, 20 images per page
-- **useSaved** (`src/hooks/useSaved.ts`) - Hearted wallpapers in localStorage (`savedWallpapers`), across collections
+- **useSaved** (`src/hooks/useSaved.ts`) - Hearted wallpapers in localStorage (`savedWallpapers`), across collections and tabs. Compare images with `wallpaperKey` (`src/lib/identity.ts`), never by URL, because the URL changes with the pinned commit
 - **useStoredState** (`src/hooks/useStoredState.ts`) - localStorage-backed state for thumbnail size, sort and hidden suggestions
 - **useToast** + `ToastProvider` - Short confirmations such as "Saved" and "Link copied"
 - Filter, sort and category helpers are pure functions in `src/lib/filters.ts`
@@ -189,12 +191,12 @@ import { WallpaperImage } from '../types';
 ```
 
 ### Image URL Structure
-- **Full resolution:** `https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}`
+- **Full resolution:** `https://raw.githubusercontent.com/{owner}/{repo}/{treeSha}/{path}`, with each path segment encoded. Use the commit, not the branch: files the owner moves later are gone from the branch
 - **Thumbnail:** `https://wsrv.nl/?url={encoded-url}&w={width}&q={quality}&output=webp`
   - Width and quality vary based on thumbnail size selection
   - URLs regenerated when user changes thumbnail size
 
-Both URLs are generated in `src/lib/github-api.ts:getAllImages()` and stored in the WallpaperImage type.
+Both URLs are generated in `src/lib/github-api.ts:listImages()` and stored in the WallpaperImage type.
 
 ### Repository Structure Support
 The app handles both flat and nested repository structures:
@@ -215,7 +217,7 @@ Excluded folders are configurable per-engine in the engine configuration. Common
 ## Key Features Implemented
 
 ### Toolbar Controls
-1. **Search** - Filters by image name or category (client-side)
+1. **Search** - Finds images whose path holds every word, ignoring case and accents (client-side)
 2. **Filters** - File type and file size; each option shows how many images it would return
 3. **Sort** - Default, Shuffle, Name (A→Z), Name (Z→A), Smallest file, Largest file (persisted)
 4. **Tile size** - 3 thumbnail sizes that adjust both download quality and column count (persisted)

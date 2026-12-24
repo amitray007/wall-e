@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -28,7 +28,7 @@ ENV VITE_BUY_ME_A_COFFEE_URL=$VITE_BUY_ME_A_COFFEE_URL
 RUN npm run build
 
 # Production stage with Caddy
-FROM caddy:alpine AS production
+FROM caddy:2-alpine AS production
 
 # Copy built assets from builder stage
 COPY --from=builder /app/dist /srv

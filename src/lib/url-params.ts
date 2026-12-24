@@ -1,6 +1,12 @@
 /**
  * Utility functions for handling URL parameters and route-based engine loading
  */
+import type { WallpaperImage } from '../types';
+
+/** Changes the address in place. The history state stays, because it counts the open overlays. */
+function replaceAddress(url: URL): void {
+  window.history.replaceState(window.history.state, "", url);
+}
 
 /**
  * Parse GitHub repository from various URL formats
@@ -19,9 +25,8 @@ export function parseGitHubRepoFromUrl(
 
   // Match various formats
   const patterns = [
-    /^https?:\/\/github\.com\/([^\/]+)\/([^\/\s?#]+)/i,
-    /^github\.com\/([^\/]+)\/([^\/\s?#]+)/i,
-    /^([^\/\s]+)\/([^\/\s]+)$/,
+    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/\s?#]+)/i,
+    /^([^/\s]+)\/([^/\s?#]+)$/,
   ];
 
   for (const pattern of patterns) {
@@ -81,8 +86,7 @@ export function updateUrlWithEngine(
     url.searchParams.delete("branch");
   }
 
-  // Update URL without reload
-  window.history.pushState({}, "", url.toString());
+  replaceAddress(url);
 }
 
 /**
@@ -95,8 +99,7 @@ export function clearEngineFromUrl(): void {
   url.searchParams.delete("branch");
   url.searchParams.delete("b");
 
-  // Update URL without reload
-  window.history.replaceState({}, "", url.toString());
+  replaceAddress(url);
 }
 
 /**
@@ -141,19 +144,16 @@ export function getImageFromUrl(): string | null {
 export function clearImageFromUrl(): void {
   const url = new URL(window.location.href);
   url.searchParams.delete("img");
-  window.history.replaceState({}, "", url.toString());
+  replaceAddress(url);
 }
 
 /**
- * Link that reopens one wallpaper in its collection, read from its raw GitHub URL
- * (https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path})
+ * Link that reopens one wallpaper in its collection
  */
-export function buildImageShareUrl(rawUrl: string, imagePath: string): string {
-  const [owner, repo, ...rest] = new URL(rawUrl).pathname.slice(1).split("/");
-  const branch = rest.join("/").slice(0, -(imagePath.length + 1));
+export function buildImageShareUrl({ repo, branch, path }: Pick<WallpaperImage, "repo" | "branch" | "path">): string {
   const url = new URL(window.location.origin + window.location.pathname);
-  url.searchParams.set("repo", `${owner}/${repo}`);
-  if (branch && branch !== "main") url.searchParams.set("branch", branch);
-  url.searchParams.set("img", imagePath);
+  url.searchParams.set("repo", repo);
+  if (branch !== "main") url.searchParams.set("branch", branch);
+  url.searchParams.set("img", path);
   return url.toString();
 }

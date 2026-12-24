@@ -27,6 +27,9 @@ export function findDefaultEngine(engineId: string): Engine | undefined {
   return DEFAULT_ENGINES.find((engine) => engine.id === engineId);
 }
 
+/** A small avatar; without a size GitHub serves the original upload, up to 700 KB. */
 export function avatarFor(engine: Engine): string {
-  return engine.avatarUrl || `https://github.com/${engine.repoOwner}.png?size=80`;
+  const url = new URL(engine.avatarUrl || `https://github.com/${engine.repoOwner}.png`);
+  url.searchParams.set('size', '80');
+  return url.toString();
 }

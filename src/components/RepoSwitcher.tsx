@@ -45,7 +45,7 @@ export function RepoSwitcher({ engines, activeEngine, loading, onSwitch, onManag
                 leading={<img src={avatarFor(engine)} alt="" loading="lazy" className="h-6 w-6 rounded-full bg-muted" />}
                 onSelect={() => {
                   close();
-                  if (engine.id !== activeEngine.id) onSwitch(engine.id);
+                  onSwitch(engine.id);
                 }}
               >
                 {engine.name}

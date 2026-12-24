@@ -3,6 +3,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_UMAMI_URL: ${VITE_UMAMI_URL:-}
+        VITE_UMAMI_ID: ${VITE_UMAMI_ID:-}
+        VITE_ENABLE_ANALYTICS: ${VITE_ENABLE_ANALYTICS:-}
+        VITE_BUY_ME_A_COFFEE_URL: ${VITE_BUY_ME_A_COFFEE_URL:-}
     ports:
       - "80:80"
     restart: unless-stopped

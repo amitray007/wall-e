@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
 import type { StickerName } from '../types';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const StickerArt = lazy(() => import('./StickerArt'));
 
@@ -18,9 +19,11 @@ export function StatePanel({ title, sticker, text, actions, children }: StatePan
     <section className="mx-auto flex max-w-5xl flex-col items-center px-4 pt-14 pb-2 text-center sm:px-6">
       {sticker && (
         <div className="mb-4 h-32 w-32 sm:h-36 sm:w-36" aria-hidden="true">
-          <Suspense fallback={null}>
-            <StickerArt name={sticker} />
-          </Suspense>
+          <ErrorBoundary fallback={null}>
+            <Suspense fallback={null}>
+              <StickerArt name={sticker} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       )}
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
