@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ExternalLink, Eye, EyeOff, Check, Trash2, Loader2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Eye, EyeOff, Check, Trash2, Loader2 } from 'lucide-react';
 import { Button } from './Button';
 import { Input } from './Input';
 import { isPhone } from '../lib/phone';
@@ -9,6 +9,7 @@ import {
   removeGitHubToken, 
   isValidTokenFormat,
   hasGitHubToken,
+  isTokenRejected,
   validateTokenWithAPI,
   fetchRateLimitInfo,
   clearRateLimitInfo
@@ -27,6 +28,7 @@ export function GitHubTokenSettings({ onTokenChanged }: GitHubTokenSettingsProps
   const [validating, setValidating] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const hasExistingToken = hasGitHubToken();
+  const rejected = isTokenRejected();
 
   const handleSave = async () => {
     setError('');
@@ -97,8 +99,10 @@ export function GitHubTokenSettings({ onTokenChanged }: GitHubTokenSettingsProps
 
       {!isEditing && hasExistingToken ? (
         <div className="flex items-center gap-2 rounded-2xl bg-muted p-2 pl-4">
-          <Check className="w-4 h-4 text-emerald-500" aria-hidden="true" />
-          <span className="flex-1 text-sm font-medium">Token saved</span>
+          {rejected
+            ? <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" aria-hidden="true" />
+            : <Check className="w-4 h-4 text-emerald-500" aria-hidden="true" />}
+          <span className="flex-1 text-sm font-medium">{rejected ? 'Token expired or revoked' : 'Token saved'}</span>
           <Button variant="ghost" size="sm" onClick={handleEdit}>Replace</Button>
           {confirmingRemove ? (
             <Button size="sm" onClick={handleRemove} className="bg-red-500 text-white hover:bg-red-600">Remove</Button>

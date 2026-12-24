@@ -15,6 +15,8 @@ const levels: Level[] = [];
 let locks = 0;
 let syncQueued = false;
 let traversing = false;
+/** The address when we stepped back ourselves. */
+let address = '';
 
 function historyDepth(): number {
   return (window.history.state as Record<string, number> | null)?.[DEPTH_KEY] ?? 0;
@@ -27,6 +29,7 @@ function syncHistory(): void {
   const depth = historyDepth();
   if (levels.length < depth) {
     traversing = true;
+    address = window.location.href;
     window.history.go(levels.length - depth);
   } else if (levels.length > depth && isPhone()) {
     // Closing an overlay goes back in history, which must not undo a scroll made meanwhile.
@@ -43,20 +46,21 @@ function queueSync(): void {
   window.setTimeout(syncHistory);
 }
 
-// A reload keeps the history state but closes every overlay.
-if (historyDepth() > 0) {
-  window.history.replaceState({ ...window.history.state, [DEPTH_KEY]: 0 }, '');
-  window.history.scrollRestoration = 'auto';
-}
+// A reload keeps the history entries but closes every overlay, so step back over them.
+if (historyDepth() > 0) queueSync();
 
-window.addEventListener('popstate', (event) => {
+window.addEventListener('popstate', () => {
   const depth = historyDepth();
-  // A step between overlay levels is not a navigation, so useUrlEngine must not load the link again.
-  // This listener comes first, because the module loads before any component mounts.
-  if (traversing || depth !== levels.length) event.stopImmediatePropagation();
   if (depth === 0) window.history.scrollRestoration = 'auto';
   if (traversing) {
     traversing = false;
+    // Closing an overlay is not a navigation: a collection chosen in it keeps the new address.
+    if (window.location.href !== address) window.history.replaceState(window.history.state, '', address);
+    queueSync();
+    return;
+  }
+  // Forward cannot reopen a closed overlay, so leave its entry again.
+  if (depth > levels.length) {
     queueSync();
     return;
   }

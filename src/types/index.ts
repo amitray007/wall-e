@@ -6,6 +6,8 @@ export interface WallpaperImage {
   name: string;
   size?: number;
   pathSegments: string[]; // Full path hierarchy: ['folder', 'subfolder', 'image.png']
+  repo: string; // 'owner/name'
+  branch: string;
 }
 
 export interface Category {

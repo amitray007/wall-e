@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { flushSync } from 'react-dom';
 import { Download, Heart, Link2, Loader2, X } from 'lucide-react';
 import { useOverlay } from '../hooks/useOverlay';
-import { preloadImage, useSharpImage } from '../hooks/useSharpImage';
+import { cancelImage, preloadImage, useSharpImage } from '../hooks/useSharpImage';
 import { setBarColor } from '../lib/bar-color';
 import { fileExtension, formatBytes } from '../lib/filters';
 import { getPreviewUrl } from '../lib/github-api';
+import { wallpaperKey } from '../lib/identity';
 import { prefersReducedMotion } from '../lib/phone';
 import { cn } from '../lib/utils';
 import { SLIDE_GAP, attachViewerGestures } from '../lib/viewer-gestures';
@@ -30,7 +31,7 @@ function useDetail(image: WallpaperImage, zoomed: boolean): string | null {
     if (!zoomed) return;
     const url = getPreviewUrl(image.url, ZOOM_DETAIL);
     const img = preloadImage(url, () => setDetail(url));
-    return () => { img.onload = null; };
+    return () => cancelImage(img);
   }, [image, zoomed]);
   return detail;
 }
@@ -62,7 +63,7 @@ function RelatedStrip({ related, image, onOpen }: { related: WallpaperImage[]; i
   return (
     <div ref={strip} aria-label={`More in ${image.category}`} role="group" className="relative -mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 py-0.5 scrollbar-none landscape:hidden">
       {related.map((item) => {
-        const isCurrent = item.url === image.url;
+        const isCurrent = wallpaperKey(item) === wallpaperKey(image);
         return (
           <button
             key={item.path}

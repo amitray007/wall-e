@@ -48,6 +48,10 @@ export const SORT_OPTIONS: Option<SortOption>[] = [
   { value: 'size-desc', label: 'Largest file' },
 ];
 
+export function isSortOption(value: unknown): value is SortOption {
+  return SORT_OPTIONS.some((option) => option.value === value);
+}
+
 const MB = 1024 * 1024;
 
 export function fileExtension(image: WallpaperImage): string {
@@ -98,12 +102,19 @@ export function filterByCategory(images: WallpaperImage[], tree: CategoryNode[],
   });
 }
 
+/** Lower case without accents, so "cafe" finds "Café" however the file name spells it. */
+function foldText(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** Images whose path holds every word of the query, in any order. */
 export function filterBySearch(images: WallpaperImage[], query: string): WallpaperImage[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return images;
-  return images.filter((image) =>
-    image.name.toLowerCase().includes(q) || image.category.toLowerCase().includes(q) || image.path.toLowerCase().includes(q)
-  );
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return images;
+  return images.filter((image) => {
+    const path = foldText(image.path);
+    return words.every((word) => path.includes(word));
+  });
 }
 
 // FNV-1a, so a shuffle keeps one stable order per seed while new images stream in.
@@ -116,11 +127,14 @@ function hashWithSeed(text: string, seed: number): number {
   return hash >>> 0;
 }
 
+/** Counts numbers as numbers: wall 2 comes before wall 10. */
+const byName = new Intl.Collator(undefined, { numeric: true });
+
 export function sortImages(images: WallpaperImage[], sort: SortOption, shuffleSeed: number): WallpaperImage[] {
   const compare: Record<Exclude<SortOption, 'default'>, (a: WallpaperImage, b: WallpaperImage) => number> = {
     shuffle: (a, b) => hashWithSeed(a.path, shuffleSeed) - hashWithSeed(b.path, shuffleSeed),
-    'name-asc': (a, b) => a.name.localeCompare(b.name),
-    'name-desc': (a, b) => b.name.localeCompare(a.name),
+    'name-asc': (a, b) => byName.compare(a.name, b.name),
+    'name-desc': (a, b) => byName.compare(b.name, a.name),
     'size-asc': (a, b) => (a.size ?? 0) - (b.size ?? 0),
     'size-desc': (a, b) => (b.size ?? 0) - (a.size ?? 0),
   };

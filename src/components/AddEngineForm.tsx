@@ -5,6 +5,7 @@ import { Loader2, Copy, Check, RefreshCw, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { useEngine } from '../contexts/EngineContext';
+import { parseGitHubRepoFromUrl } from '../lib/url-params';
 
 interface AddEngineFormProps {
   onSuccess: () => void;
@@ -24,34 +25,10 @@ function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: str
   );
 }
 
-// Parse GitHub repository URL or short format
-function parseGitHubRepo(input: string): { owner: string; repo: string } | null {
-  if (!input.trim()) return null;
-
-  const trimmed = input.trim();
-
-  // Match various formats:
-  // https://github.com/owner/repo
-  // http://github.com/owner/repo
-  // github.com/owner/repo
-  // owner/repo
-  const patterns = [
-    /^https?:\/\/github\.com\/([^\/]+)\/([^\/\s]+)/i,
-    /^github\.com\/([^\/]+)\/([^\/\s]+)/i,
-    /^([^\/\s]+)\/([^\/\s]+)$/
-  ];
-
-  for (const pattern of patterns) {
-    const match = trimmed.match(pattern);
-    if (match) {
-      return {
-        owner: match[1],
-        repo: match[2].replace(/\.git$/, '') // Remove .git suffix if present
-      };
-    }
-  }
-
-  return null;
+interface FoundRepo {
+  sha: string;
+  /** The branch the SHA belongs to: `master` when the repo has no `main`. */
+  branch: string;
 }
 
 export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
@@ -73,90 +50,77 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  const debounceTimerRef = useRef<number | null>(null);
+  const latestCheck = useRef(0);
+  const branchWasGuessed = useRef(false);
 
   const canSave = repoOwner && repoName && branch && !shaError;
 
-  const handleRepoUrlChange = (value: string) => {
-    setRepoUrl(value);
-    setUrlError('');
+  /** Each edit makes the SHA found so far, and any answer still on its way, belong to another repo. */
+  const forgetFoundRepo = () => {
+    latestCheck.current += 1;
+    setFetchingSHA(false);
+    setTreeSha('');
+    setShaError('');
+  };
 
-    const parsed = parseGitHubRepo(value);
-    if (parsed) {
-      setRepoOwner(parsed.owner);
-      setRepoName(parsed.repo);
-      setUrlError('');
-    } else {
-      if (value.trim()) {
-        setUrlError('Use owner/repo or a github.com link.');
-      }
+  const changeRepo = (owner: string, name: string) => {
+    forgetFoundRepo();
+    setRepoOwner(owner);
+    setRepoName(name);
+    if (branchWasGuessed.current) {
+      branchWasGuessed.current = false;
+      setBranch('main');
     }
   };
 
-  const handleFetchSHA = useCallback(async (silent = false) => {
-    if (!repoOwner || !repoName || !branch) {
-      if (!silent) {
-        setShaError('Please fill in repository owner, name, and branch');
-      }
-      return null;
-    }
+  const handleRepoUrlChange = (value: string) => {
+    setRepoUrl(value);
+    const parsed = parseGitHubRepoFromUrl(value);
+    changeRepo(parsed?.owner ?? '', parsed?.repo ?? '');
+    setUrlError(!parsed && value.trim() ? 'Use owner/repo or a github.com link.' : '');
+  };
 
-    setFetchingSHA(true);
-    setShaError('');
-    if (!silent) {
-      setTreeSha('');
-    }
-
+  /** The commit of the chosen branch, or of `master` when a repo has no `main`. */
+  const findRepo = useCallback(async (): Promise<FoundRepo> => {
     try {
-      const sha = await fetchSHA(repoOwner, repoName, branch);
-      setTreeSha(sha);
-      setShaError('');
-      return sha;
+      return { sha: await fetchSHA(repoOwner, repoName, branch), branch };
     } catch (error) {
-      // If "main" branch failed, try "master" as fallback
-      if (branch === 'main') {
-        try {
-          const sha = await fetchSHA(repoOwner, repoName, 'master');
-          setTreeSha(sha);
-          setBranch('master'); // Auto-switch to master
-          setShaError('');
-          return sha;
-        } catch {
-          // Both branches failed, show original error
-        }
+      if (branch !== 'main') throw error;
+      try {
+        return { sha: await fetchSHA(repoOwner, repoName, 'master'), branch: 'master' };
+      } catch {
+        throw error; // Both failed: the branch the visitor asked for explains it best.
       }
-
-      const errorMsg =
-        error instanceof Error
-          ? error.message
-          : 'Something went wrong. Please check repository details.';
-      setShaError(errorMsg);
-      return null;
-    } finally {
-      setFetchingSHA(false);
     }
   }, [repoOwner, repoName, branch, fetchSHA]);
 
+  /** Checks the repo and shows what it found. Returns null on failure, or when the form changed meanwhile. */
+  const checkRepo = useCallback(async (): Promise<FoundRepo | null> => {
+    const check = ++latestCheck.current;
+    const isCurrent = () => check === latestCheck.current;
+    setFetchingSHA(true);
+    setShaError('');
+    try {
+      const found = await findRepo();
+      if (!isCurrent()) return null;
+      branchWasGuessed.current ||= found.branch !== branch;
+      setBranch(found.branch);
+      setTreeSha(found.sha);
+      return found;
+    } catch (error) {
+      if (isCurrent()) setShaError(error instanceof Error ? error.message : 'Something went wrong. Please check repository details.');
+      return null;
+    } finally {
+      if (isCurrent()) setFetchingSHA(false);
+    }
+  }, [findRepo, branch]);
+
   // Debounced auto-fetch when repo details change
   useEffect(() => {
-    // Clear existing timer
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    // Only auto-fetch if we have all required fields
-    if (repoOwner && repoName && branch) {
-      debounceTimerRef.current = setTimeout(() => {
-        handleFetchSHA(true); // Silent fetch
-      }, 1000); // 1 second debounce
-    }
-
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, [repoOwner, repoName, branch, handleFetchSHA]);
+    if (!repoOwner || !repoName || !branch || treeSha || shaError || saving) return;
+    const timer = window.setTimeout(checkRepo, 1000);
+    return () => window.clearTimeout(timer);
+  }, [repoOwner, repoName, branch, treeSha, shaError, saving, checkRepo]);
 
   const handleCopySHA = () => {
     if (treeSha) {
@@ -175,17 +139,8 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
     setSaveError('');
 
     try {
-      // If treeSha is empty, fetch it before saving
-      let finalTreeSha = treeSha;
-      if (!finalTreeSha) {
-        const fetchedSha = await handleFetchSHA(false);
-        if (!fetchedSha) {
-          // Error already set by handleFetchSHA
-          setSaving(false);
-          return;
-        }
-        finalTreeSha = fetchedSha;
-      }
+      const found = treeSha ? { sha: treeSha, branch } : await checkRepo();
+      if (!found) return;
 
       const excludedArray = excludedFolders
         .split(',')
@@ -196,14 +151,15 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
         .split(',')
         .map(ext => ext.trim())
         .filter(Boolean)
-        .map(ext => ext.startsWith('.') ? ext : `.${ext}`);
+        .map(ext => ext.startsWith('.') ? ext : `.${ext}`)
+        .map(ext => ext.toLowerCase());
 
       await addEngine({
         name: `${repoOwner}/${repoName}`,
         repoOwner,
         repoName,
-        branch,
-        treeSha: finalTreeSha,
+        branch: found.branch,
+        treeSha: found.sha,
         excludedFolders: excludedArray,
         imageExtensions: extensionsArray
       });
@@ -277,7 +233,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
                   type="text"
                   value={repoOwner}
                   onChange={(e) => {
-                    setRepoOwner(e.target.value);
+                    changeRepo(e.target.value, repoName);
                     setRepoUrl('');
                   }}
                   placeholder="octocat"
@@ -290,7 +246,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
                   type="text"
                   value={repoName}
                   onChange={(e) => {
-                    setRepoName(e.target.value);
+                    changeRepo(repoOwner, e.target.value);
                     setRepoUrl('');
                   }}
                   placeholder="wallpapers"
@@ -300,7 +256,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
             </div>
 
             <Field label="Branch" htmlFor="repo-branch">
-              <Input id="repo-branch" type="text" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" required {...PLAIN_TEXT} />
+              <Input id="repo-branch" type="text" value={branch} onChange={(e) => { forgetFoundRepo(); branchWasGuessed.current = false; setBranch(e.target.value); }} placeholder="main" required {...PLAIN_TEXT} />
             </Field>
 
             <Field label="Tree SHA" htmlFor="repo-sha" hint="Filled in automatically.">
@@ -310,7 +266,7 @@ export function AddEngineForm({ onSuccess, onCancel }: AddEngineFormProps) {
                   type="button"
                   variant="outline"
                   size="icon"
-                  onClick={() => handleFetchSHA(false)}
+                  onClick={checkRepo}
                   disabled={fetchingSHA || !repoOwner || !repoName || !branch}
                   aria-label="Fetch the tree SHA again"
                   className="h-10 w-10 shrink-0"

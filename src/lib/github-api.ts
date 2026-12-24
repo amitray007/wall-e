@@ -1,12 +1,13 @@
 import type {
+  GitHubTreeItem,
   GitHubTreeResponse,
   WallpaperImage,
-  Category,
   CategoryNode,
   Engine,
   ThumbnailSize,
 } from "../types";
-import { getAuthHeaders, parseRateLimitFromHeaders, setRateLimitInfo as saveRateLimitInfo, getCachedRateLimitInfo as getStoredRateLimitInfo, getValidCachedRateLimitInfo as getValidStoredRateLimitInfo, type RateLimitInfo } from "./github-token";
+import { engineKey } from "./identity";
+import { getAuthHeaders, isTokenRejected, hasGitHubToken, markTokenRejected, parseRateLimitFromHeaders, setRateLimitInfo as saveRateLimitInfo, getCachedRateLimitInfo as getStoredRateLimitInfo, getValidCachedRateLimitInfo as getValidStoredRateLimitInfo, type RateLimitInfo } from "./github-token";
 
 // Image proxy for thumbnails - wsrv.nl supports on-the-fly resizing
 const IMAGE_PROXY_URL = "https://wsrv.nl";
@@ -17,6 +18,10 @@ const THUMBNAIL_SIZES = {
   medium: { width: 400, quality: 80 },
   large: { width: 600, quality: 85 },
 };
+
+export function isThumbnailSize(value: unknown): value is ThumbnailSize {
+  return typeof value === "string" && Object.hasOwn(THUMBNAIL_SIZES, value);
+}
 
 /**
  * Screen-sized preview through the image proxy: sharp on this display, far lighter than the original
@@ -38,69 +43,77 @@ export function getThumbnailUrl(
   return `${IMAGE_PROXY_URL}/?url=${encodeURIComponent(originalUrl)}&w=${config.width}&q=${config.quality}&output=webp`;
 }
 
-// Cache tree data per engine
-const engineCache = new Map<string, GitHubTreeResponse>();
-// Track in-flight requests to prevent duplicate API calls
+const RATE_LIMIT_MESSAGE = "GitHub API rate limit exceeded.";
+
+async function isRateLimited(response: Response): Promise<boolean> {
+  if (response.status === 429) return true;
+  if (response.status !== 403) return false;
+  if (response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after")) return true;
+  const body = await response.clone().json().catch(() => ({}));
+  return typeof body.message === "string" && body.message.includes("rate limit");
+}
+
+function rememberRateLimit(response: Response): void {
+  const info = parseRateLimitFromHeaders(response.headers);
+  if (!info) return;
+  // A secondary limit names its own wait, while the hourly numbers still look fine.
+  const retryAfter = Number(response.headers.get("retry-after"));
+  saveRateLimitInfo(retryAfter > 0 ? { ...info, remaining: 0, reset: Math.ceil(Date.now() / 1000) + retryAfter } : info);
+}
+
+/** Calls the GitHub API. An expired token must not block public repos, so a 401 is retried without it. */
+async function githubFetch(path: string): Promise<Response> {
+  const request = () => fetch(`https://api.github.com${path}`, { headers: getAuthHeaders() });
+  let response = await request();
+  if (response.status === 401 && hasGitHubToken() && !isTokenRejected()) {
+    markTokenRejected();
+    response = await request();
+  }
+  rememberRateLimit(response);
+  if (await isRateLimited(response)) throw new Error(RATE_LIMIT_MESSAGE);
+  return response;
+}
+
+const treeCache = new Map<string, GitHubTreeResponse>();
 const inflightRequests = new Map<string, Promise<GitHubTreeResponse>>();
+
+function treeKey(engine: Engine): string {
+  return `${engineKey(engine)}#${engine.treeSha}`;
+}
+
+export function getCachedTree(engine: Engine): GitHubTreeResponse | undefined {
+  return treeCache.get(treeKey(engine));
+}
+
+// HTTP/2 responses carry no status text, so each status needs its own words.
+function treeErrorMessage(status: number): string {
+  if (status === 403) return "Access forbidden. Repository may be private or unavailable.";
+  if (status === 404) return "GitHub has no files for this collection. The repo may be renamed, private or deleted.";
+  return `GitHub answered with status ${status}.`;
+}
 
 /**
  * Fetch the complete repository tree structure for an engine
  */
-export async function fetchRepoTree(
-  engine: Engine,
-): Promise<GitHubTreeResponse> {
-  // Check cache first
-  if (engineCache.has(engine.id)) {
-    return engineCache.get(engine.id)!;
-  }
+export async function fetchRepoTree(engine: Engine): Promise<GitHubTreeResponse> {
+  const key = treeKey(engine);
+  const known = treeCache.get(key) ?? inflightRequests.get(key);
+  if (known) return known;
 
-  // Check if there's already a request in flight for this engine
-  if (inflightRequests.has(engine.id)) {
-    return inflightRequests.get(engine.id)!;
-  }
-
-  // Start new request and track it
-  const requestPromise = (async () => {
+  const request = (async () => {
     try {
-      const response = await fetch(
-        `https://api.github.com/repos/${engine.repoOwner}/${engine.repoName}/git/trees/${engine.treeSha}?recursive=1`,
-        { headers: getAuthHeaders() }
-      );
-
-      // Parse rate limit info from headers and save to shared storage
-      const rateLimitInfo = parseRateLimitFromHeaders(response.headers);
-      if (rateLimitInfo) {
-        saveRateLimitInfo(rateLimitInfo);
-      }
-
-      if (!response.ok) {
-        if (response.status === 403) {
-          // Check if it's a rate limit error
-          const errorData = await response.json().catch(() => ({}));
-          if (errorData.message && errorData.message.includes('rate limit')) {
-            throw new Error(
-              `GitHub API rate limit exceeded. ${rateLimitInfo ? `Limit resets in ${Math.ceil((rateLimitInfo.reset * 1000 - Date.now()) / 60000)} minutes.` : 'Please try again later or add a GitHub token.'}`
-            );
-          }
-          throw new Error('Access forbidden. Repository may be private or unavailable.');
-        }
-        throw new Error(
-          `Failed to fetch repository tree: ${response.statusText}`,
-        );
-      }
-
+      const response = await githubFetch(`/repos/${engine.repoOwner}/${engine.repoName}/git/trees/${engine.treeSha}?recursive=1`);
+      if (!response.ok) throw new Error(treeErrorMessage(response.status));
       const data: GitHubTreeResponse = await response.json();
-      engineCache.set(engine.id, data);
+      treeCache.set(key, data);
       return data;
     } finally {
-      // Remove from in-flight requests when done
-      inflightRequests.delete(engine.id);
+      inflightRequests.delete(key);
     }
   })();
 
-  // Store the promise so concurrent calls can reuse it
-  inflightRequests.set(engine.id, requestPromise);
-  return requestPromise;
+  inflightRequests.set(key, request);
+  return request;
 }
 
 /**
@@ -112,52 +125,9 @@ function isImageFile(path: string, extensions: string[]): boolean {
 }
 
 /**
- * Get all categories (folders containing images) for an engine
- * @deprecated Use getCategoryTree() for hierarchical structure
- */
-export async function getCategories(engine: Engine): Promise<Category[]> {
-  const tree = await fetchRepoTree(engine);
-
-  const categoryMap = new Map<string, number>();
-
-  tree.tree.forEach((item) => {
-    if (
-      item.type === "blob" &&
-      isImageFile(item.path, engine.imageExtensions)
-    ) {
-      const parts = item.path.split("/");
-
-      // Handle both nested (folder/image.png) and flat (image.png) structures
-      let category: string;
-      if (parts.length >= 2) {
-        // Nested: use folder name
-        category = parts[0];
-      } else {
-        // Flat: use 'root' or 'uncategorized' as category
-        category = "uncategorized";
-      }
-
-      if (!engine.excludedFolders.includes(category)) {
-        categoryMap.set(category, (categoryMap.get(category) || 0) + 1);
-      }
-    }
-  });
-
-  return Array.from(categoryMap.entries())
-    .map(([name, count]) => ({
-      name,
-      count,
-      path: name,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/**
  * Build a hierarchical category tree from images
  */
-export async function getCategoryTree(engine: Engine): Promise<CategoryNode[]> {
-  const allImages = await getAllImages(engine);
-  
+export function buildCategoryTree(allImages: WallpaperImage[]): CategoryNode[] {
   // Helper to get or create a node in the tree
   const getOrCreateNode = (
     map: Map<string, CategoryNode>,
@@ -240,106 +210,51 @@ export async function getCategoryTree(engine: Engine): Promise<CategoryNode[]> {
   return sortNodes(Array.from(rootMap.values()));
 }
 
+const SYMLINK_MODE = "120000";
+
+function isWallpaper(item: GitHubTreeItem, engine: Engine): boolean {
+  if (item.type !== "blob" || item.mode === SYMLINK_MODE || !isImageFile(item.path, engine.imageExtensions)) return false;
+  return !engine.excludedFolders.includes(categoryOf(item.path));
+}
+
+/** Top folder of a file, or "uncategorized" for a file in the repo root. */
+function categoryOf(path: string): string {
+  const slash = path.indexOf("/");
+  return slash < 0 ? "uncategorized" : path.slice(0, slash);
+}
+
 /**
- * Get all images from the repository for an engine
+ * List the wallpapers in a repository tree. Images load from the commit the tree was read at,
+ * because files the owner moves or deletes later are gone from the branch.
  */
-export async function getAllImages(
-  engine: Engine,
-  thumbnailSize: ThumbnailSize = "medium"
-): Promise<WallpaperImage[]> {
-  const tree = await fetchRepoTree(engine);
-  const rawBaseUrl = `https://raw.githubusercontent.com/${engine.repoOwner}/${engine.repoName}/${engine.branch}`;
+export function listImages(engine: Engine, tree: GitHubTreeResponse, thumbnailSize: ThumbnailSize): WallpaperImage[] {
+  const repo = `${engine.repoOwner}/${engine.repoName}`;
+  const rawBaseUrl = `https://raw.githubusercontent.com/${repo}/${engine.treeSha}`;
 
   return tree.tree
-    .filter((item) => {
-      if (
-        item.type !== "blob" ||
-        !isImageFile(item.path, engine.imageExtensions)
-      )
-        return false;
-
-      const parts = item.path.split("/");
-      // Determine category based on structure
-      const category = parts.length >= 2 ? parts[0] : "uncategorized";
-
-      return !engine.excludedFolders.includes(category);
-    })
+    .filter((item) => isWallpaper(item, engine))
     .map((item) => {
-      const parts = item.path.split("/");
-
-      // Handle both nested and flat structures
-      const category = parts.length >= 2 ? parts[0] : "uncategorized";
-      const fileName = parts[parts.length - 1];
-
-      const fullUrl = `${rawBaseUrl}/${item.path}`;
-
+      const pathSegments = item.path.split("/");
+      const url = `${rawBaseUrl}/${pathSegments.map(encodeURIComponent).join("/")}`;
       return {
         path: item.path,
-        url: fullUrl,
-        thumbnailUrl: getThumbnailUrl(fullUrl, thumbnailSize),
-        category,
-        name: fileName,
+        url,
+        thumbnailUrl: getThumbnailUrl(url, thumbnailSize),
+        category: categoryOf(item.path),
+        name: pathSegments[pathSegments.length - 1],
         size: item.size,
-        pathSegments: parts, // Store full path hierarchy
+        pathSegments,
+        repo,
+        branch: engine.branch,
       };
     });
 }
 
 /**
- * Get images by category
- */
-export async function getImagesByCategory(
-  engine: Engine,
-  category: string,
-  thumbnailSize: ThumbnailSize = "medium"
-): Promise<WallpaperImage[]> {
-  const allImages = await getAllImages(engine, thumbnailSize);
-  return allImages.filter((img) => img.category === category);
-}
-
-/**
- * Search images by query (searches in category and filename)
- */
-export async function searchImages(
-  engine: Engine,
-  query: string,
-  thumbnailSize: ThumbnailSize = "medium"
-): Promise<WallpaperImage[]> {
-  const allImages = await getAllImages(engine, thumbnailSize);
-  const lowerQuery = query.toLowerCase();
-
-  return allImages.filter(
-    (img) =>
-      img.category.toLowerCase().includes(lowerQuery) ||
-      img.name.toLowerCase().includes(lowerQuery),
-  );
-}
-
-/**
- * Get paginated images
- */
-export function paginateImages(
-  images: WallpaperImage[],
-  page: number,
-  pageSize: number = 20,
-): WallpaperImage[] {
-  const start = page * pageSize;
-  const end = start + pageSize;
-  return images.slice(start, end);
-}
-
-/**
  * Clear cache for a specific engine
  */
-export function clearEngineCache(engineId: string): void {
-  engineCache.delete(engineId);
-}
-
-/**
- * Clear all engine caches
- */
-export function clearAllCaches(): void {
-  engineCache.clear();
+export function clearEngineCache(engine: Engine): void {
+  treeCache.delete(treeKey(engine));
 }
 
 /**
@@ -350,53 +265,17 @@ export async function fetchBranchSHA(
   repoName: string,
   branch: string,
 ): Promise<string> {
+  const repo = `${repoOwner}/${repoName}`;
+
   // First check if the repository exists
-  const repoUrl = `https://api.github.com/repos/${repoOwner}/${repoName}`;
-  const repoResponse = await fetch(repoUrl, { headers: getAuthHeaders() });
-
-  // Parse rate limit
-  const rateLimitInfo = parseRateLimitFromHeaders(repoResponse.headers);
-  if (rateLimitInfo) {
-    saveRateLimitInfo(rateLimitInfo);
-  }
-
-  if (!repoResponse.ok) {
-    if (repoResponse.status === 404) {
-      throw new Error(
-        `Repository '${repoOwner}/${repoName}' not found or is private`,
-      );
-    }
-    if (repoResponse.status === 403) {
-      const errorData = await repoResponse.json().catch(() => ({}));
-      if (errorData.message && errorData.message.includes('rate limit')) {
-        throw new Error('GitHub API rate limit exceeded. Please add a GitHub token in settings.');
-      }
-      throw new Error('GitHub API rate limit exceeded. Please try again later.');
-    }
-    throw new Error(`Failed to access repository: ${repoResponse.statusText}`);
-  }
+  const repoResponse = await githubFetch(`/repos/${repo}`);
+  if (repoResponse.status === 404) throw new Error(`Repository '${repo}' not found or is private`);
+  if (!repoResponse.ok) throw new Error(`Failed to access repository: status ${repoResponse.status}`);
 
   // Then check if the branch exists
-  const branchUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/branches/${branch}`;
-  const branchResponse = await fetch(branchUrl, { headers: getAuthHeaders() });
-
-  // Parse rate limit
-  const branchRateLimitInfo = parseRateLimitFromHeaders(branchResponse.headers);
-  if (branchRateLimitInfo) {
-    saveRateLimitInfo(branchRateLimitInfo);
-  }
-
-  if (!branchResponse.ok) {
-    if (branchResponse.status === 404) {
-      throw new Error(
-        `Branch '${branch}' not found in ${repoOwner}/${repoName}`,
-      );
-    }
-    if (branchResponse.status === 403) {
-      throw new Error('GitHub API rate limit exceeded. Please add a GitHub token in settings.');
-    }
-    throw new Error(`Failed to fetch branch info: ${branchResponse.statusText}`);
-  }
+  const branchResponse = await githubFetch(`/repos/${repo}/branches/${branch}`);
+  if (branchResponse.status === 404) throw new Error(`Branch '${branch}' not found in ${repo}`);
+  if (!branchResponse.ok) throw new Error(`Failed to fetch branch info: status ${branchResponse.status}`);
 
   const data = await branchResponse.json();
   return data.commit.sha;
@@ -428,8 +307,7 @@ export async function validateRepository(
  * Fetch GitHub user avatar URL
  */
 export async function fetchUserAvatar(username: string): Promise<string> {
-  const url = `https://api.github.com/users/${username}`;
-  const response = await fetch(url, { headers: getAuthHeaders() });
+  const response = await githubFetch(`/users/${username}`);
 
   if (!response.ok) {
     // Return a fallback avatar if fetch fails

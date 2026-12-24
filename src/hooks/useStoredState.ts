@@ -9,13 +9,17 @@ function parseStored<T>(raw: string, fallback: T): T {
   }
 }
 
-/** useState that survives reloads through localStorage, and falls back quietly when storage is blocked. */
-export function useStoredState<T>(key: string, fallback: T) {
+/**
+ * useState that survives reloads through localStorage. It falls back quietly when storage is
+ * blocked, or when `isValid` rejects what an older build or another script left there.
+ */
+export function useStoredState<T>(key: string, fallback: T, isValid: (value: unknown) => value is T = (value): value is T => value !== undefined) {
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = localStorage.getItem(key);
       if (raw === null) return fallback;
-      return parseStored(raw, fallback);
+      const stored = parseStored(raw, fallback);
+      return isValid(stored) ? stored : fallback;
     } catch {
       return fallback;
     }

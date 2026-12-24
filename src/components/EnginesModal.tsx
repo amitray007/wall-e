@@ -15,6 +15,7 @@ import type { Engine } from '../types';
 interface EnginesModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSwitch: (engineId: string) => void;
   onOpenToken: () => void;
 }
 
@@ -69,11 +70,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function EnginesModal({ isOpen, onClose, onOpenToken }: EnginesModalProps) {
+export function EnginesModal({ isOpen, onClose, onSwitch, onOpenToken }: EnginesModalProps) {
   const toast = useToast();
   const phone = useIsPhone();
   const modal = useRef<ModalHandle>(null);
-  const { activeEngine, allEngines, switchEngine, removeEngine, refreshEngines } = useEngine();
+  const { activeEngine, allEngines, removeEngine, refreshEngines } = useEngine();
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   const [confirmingRemove, setConfirmingRemove] = useState<string | null>(null);
@@ -84,11 +85,9 @@ export function EnginesModal({ isOpen, onClose, onOpenToken }: EnginesModalProps
 
   if (!isOpen) return null;
 
-  const select = async (engine: Engine) => {
-    if (engine.id !== activeEngine.id) {
-      await switchEngine(engine.id);
-      toast(`Showing ${engine.name}`);
-    }
+  const select = (engine: Engine) => {
+    onSwitch(engine.id);
+    if (engine.id !== activeEngine.id) toast(`Showing ${engine.name}`);
     modal.current?.close();
   };
 

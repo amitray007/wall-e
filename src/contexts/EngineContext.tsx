@@ -10,6 +10,7 @@ import {
   getActiveEngine as getActiveEngineFromStorage
 } from '../lib/engine-storage';
 import { fetchBranchSHA, clearEngineCache, fetchUserAvatar } from '../lib/github-api';
+import { engineKey } from '../lib/identity';
 import { hasEngineInUrl } from '../lib/url-params';
 
 interface EngineContextValue {
@@ -39,14 +40,11 @@ export function EngineProvider({ children }: EngineProviderProps) {
     const metadata = loadEngineMetadata();
     return getAllEngines(metadata.customEngines);
   });
-  const [temporaryEngine, setTemporaryEngineState] = useState<Engine | null>(null);
   // Track if we're waiting for a URL engine to be resolved
   // This is set synchronously on mount if URL has engine params
   const [isWaitingForUrlEngine, setIsWaitingForUrlEngine] = useState(() => hasEngineInUrl());
 
   const refreshEngines = useCallback(() => {
-    const updated = getActiveEngineFromStorage();
-    setActiveEngine(updated);
     const metadata = loadEngineMetadata();
     setAllEngines(getAllEngines(metadata.customEngines));
   }, []);
@@ -54,16 +52,20 @@ export function EngineProvider({ children }: EngineProviderProps) {
   const switchEngine = useCallback(async (engineId: string) => {
     setIsLoading(true);
     try {
-      setActiveEngineInStorage(engineId);
-
       const metadata = loadEngineMetadata();
       const allEngines = getAllEngines(metadata.customEngines);
       const newEngine = allEngines.find(e => e.id === engineId);
 
-      if (newEngine) {
-        setActiveEngine(newEngine);
-        // Clear cache for old engine to free memory
-        clearEngineCache(activeEngine.id);
+      if (!newEngine) throw new Error(`Engine not found: ${engineId}`);
+
+      setActiveEngine(newEngine);
+      // Clear cache for old engine to free memory; saving an opened link keeps the same repo.
+      if (engineKey(newEngine) !== engineKey(activeEngine)) clearEngineCache(activeEngine);
+
+      try {
+        setActiveEngineInStorage(engineId);
+      } catch (error) {
+        console.warn('The collection is not remembered for the next visit:', error);
       }
     } catch (error) {
       console.error('Failed to switch engine:', error);
@@ -71,7 +73,7 @@ export function EngineProvider({ children }: EngineProviderProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [activeEngine.id]);
+  }, [activeEngine]);
 
   const addEngine = useCallback(async (
     engine: Omit<Engine, 'id' | 'isDefault' | 'createdAt'>
@@ -100,13 +102,16 @@ export function EngineProvider({ children }: EngineProviderProps) {
   const removeEngine = useCallback((engineId: string) => {
     try {
       removeCustomEngineFromStorage(engineId);
-      clearEngineCache(engineId);
+      if (engineId === activeEngine.id) {
+        clearEngineCache(activeEngine);
+        setActiveEngine(getActiveEngineFromStorage());
+      }
       refreshEngines();
     } catch (error) {
       console.error('Failed to remove engine:', error);
       throw error;
     }
-  }, [refreshEngines]);
+  }, [activeEngine, refreshEngines]);
 
   const fetchSHA = useCallback(async (
     owner: string,
@@ -116,8 +121,8 @@ export function EngineProvider({ children }: EngineProviderProps) {
     return await fetchBranchSHA(owner, repo, branch);
   }, []);
 
+  /** Shows a repo from a link without storing it, so the next visit opens the stored collection. */
   const setTemporaryEngine = useCallback((engine: Engine) => {
-    setTemporaryEngineState(engine);
     setActiveEngine(engine);
     // URL engine has been resolved
     setIsWaitingForUrlEngine(false);
@@ -129,7 +134,7 @@ export function EngineProvider({ children }: EngineProviderProps) {
   }, []);
 
   const value: EngineContextValue = {
-    activeEngine: temporaryEngine || activeEngine,
+    activeEngine,
     allEngines,
     isLoading,
     isWaitingForUrlEngine,

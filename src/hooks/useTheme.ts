@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useStoredState } from './useStoredState';
 import { setBarColor } from '../lib/bar-color';
 
 export type Theme = 'light' | 'dark';
@@ -6,18 +7,18 @@ export type Theme = 'light' | 'dark';
 /** `--background` of each theme, for the browser bars. */
 const BAR_COLORS: Record<Theme, string> = { light: '#fafafa', dark: '#0a0a0b' };
 
+function isTheme(value: unknown): value is Theme {
+  return value === 'light' || value === 'dark';
+}
+
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem('theme') as Theme;
-    return stored || 'dark';
-  });
+  const [theme, setTheme] = useStoredState<Theme>('theme', 'dark', isTheme);
 
   useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     setBarColor(BAR_COLORS[theme]);
-    localStorage.setItem('theme', theme);
   }, [theme]);
 
   const toggleTheme = () => {

@@ -1,19 +1,21 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore, lazy, Suspense, useCallback } from 'react';
 import UmamiAnalytics from '@danielgtmn/umami-react';
 import { AlertTriangle, Heart } from 'lucide-react';
-import type { WallpaperImage, CategoryNode, ThumbnailSize, SortOption, Engine } from './types';
-import { getAllImages, getCategoryTree } from './lib/github-api';
-import { fetchRateLimitInfo, hasGitHubToken } from './lib/github-token';
+import type { WallpaperImage, CategoryNode, ThumbnailSize, SortOption, Engine, GitHubTreeResponse } from './types';
+import { buildCategoryTree, fetchRepoTree, getCachedTree, isThumbnailSize, listImages } from './lib/github-api';
+import { fetchRateLimitInfo, getCachedRateLimitInfo, hasGitHubToken, isTokenRejected, subscribeToToken } from './lib/github-token';
 import type { RateLimitInfo } from './lib/github-token';
 import { findCategoryNode } from './lib/category-tree';
 import {
-  NO_FILTERS, activeFilterKeys, facetCount, filterByCategory, filterBySearch, filterLabel, matchesFilters, relatedCategories, sortImages,
+  NO_FILTERS, activeFilterKeys, facetCount, filterByCategory, filterBySearch, filterLabel, isSortOption, matchesFilters, relatedCategories, sortImages,
 } from './lib/filters';
 import type { FilterKey, ImageFilters } from './lib/filters';
-import { buildImageShareUrl, clearImageFromUrl, getImageFromUrl, updateUrlWithEngine } from './lib/url-params';
+import { buildImageShareUrl, clearEngineFromUrl, clearImageFromUrl, getImageFromUrl, updateUrlWithEngine } from './lib/url-params';
+import { engineKey, repoKey, wallpaperKey } from './lib/identity';
 import { useTheme } from './hooks/useTheme';
 import { useInfiniteScroll } from './hooks/useInfiniteScroll';
 import { useSaved } from './hooks/useSaved';
+import { useStableCallback } from './hooks/useStableCallback';
 import { useStoredState } from './hooks/useStoredState';
 import { useToast } from './hooks/useToast';
 import { useIsPhone } from './hooks/useIsPhone';
@@ -53,15 +55,19 @@ const SEGMENT_SIZE = 60;
 const LOW_LIMIT = 10;
 const RELATED_LIMIT = 24;
 
-type ChipKey = 'all' | 'saved' | string;
+/** Chip keys no folder can have, because folder paths never start with a slash. */
+const ALL_CHIP = '/all';
+const SAVED_CHIP = '/saved';
 
 interface ViewerState {
   images: WallpaperImage[];
   index: number;
 }
 
-function isSameRepo(a: Engine, b: Engine): boolean {
-  return a.repoOwner === b.repoOwner && a.repoName === b.repoName && a.branch === b.branch;
+/** A collection together with the file tree read for it, so images never mix two repos. */
+interface LoadedCollection {
+  engine: Engine;
+  tree: GitHubTreeResponse;
 }
 
 function firstImagesByTopCategory(images: WallpaperImage[], perCategory: number): Map<string, WallpaperImage[]> {
@@ -72,6 +78,12 @@ function firstImagesByTopCategory(images: WallpaperImage[], perCategory: number)
     if (list.length < perCategory) previews.set(image.pathSegments[0], [...list, image]);
   }
   return previews;
+}
+
+/** When GitHub answers again, read from its last response, or null when that is unknown or past. */
+function upcomingReset(): number | null {
+  const reset = getCachedRateLimitInfo()?.reset ?? 0;
+  return reset * 1000 > Date.now() ? reset : null;
 }
 
 function subcategoryItems(tree: CategoryNode[], category: string | null): ChipItem[] {
@@ -85,6 +97,7 @@ function subcategoryItems(tree: CategoryNode[], category: string | null): ChipIt
 
 async function downloadImage(image: WallpaperImage): Promise<void> {
   const response = await fetch(image.url);
+  if (!response.ok) throw new Error(`Download answered with status ${response.status}`);
   const url = window.URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
@@ -104,8 +117,7 @@ function App() {
   const searchInput = useRef<HTMLInputElement>(null);
   const { activeEngine, setTemporaryEngine, addEngine, switchEngine, allEngines, isWaitingForUrlEngine, setUrlEngineResolved } = useEngine();
 
-  const [allImages, setAllImages] = useState<WallpaperImage[]>([]);
-  const [categoryTree, setCategoryTree] = useState<CategoryNode[]>([]);
+  const [loaded, setLoaded] = useState<LoadedCollection | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,8 +125,8 @@ function App() {
   const [showingSaved, setShowingSaved] = useState(false);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<ImageFilters>(NO_FILTERS);
-  const [thumbnailSize, setThumbnailSize] = useStoredState<ThumbnailSize>('thumbnailSize', 'medium');
-  const [sortOption, setSortOption] = useStoredState<SortOption>('sortOption', 'default');
+  const [thumbnailSize, setThumbnailSize] = useStoredState<ThumbnailSize>('thumbnailSize', 'medium', isThumbnailSize);
+  const [sortOption, setSortOption] = useStoredState<SortOption>('sortOption', 'default', isSortOption);
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
   const [suggestionsHidden, setSuggestionsHidden] = useStoredState('hideSuggestions', false);
 
@@ -127,12 +139,18 @@ function App() {
   const [urlLoadedEngine, setUrlLoadedEngine] = useState<Engine | null>(null);
   const [rateLimitInfo, setRateLimitInfo] = useState<RateLimitInfo | null>(null);
   const [lowLimitDismissed, setLowLimitDismissed] = useState(false);
+  const tokenRejected = useSyncExternalStore(subscribeToToken, isTokenRejected);
+  const [rejectionDismissed, setRejectionDismissed] = useState(false);
+  const [partialDismissed, setPartialDismissed] = useState<string | null>(null);
+
+  const allImages = useMemo(() => (loaded ? listImages(loaded.engine, loaded.tree, thumbnailSize) : []), [loaded, thumbnailSize]);
+  const categoryTree = useMemo(() => buildCategoryTree(allImages), [allImages]);
 
   const { savedImages, savedCount, isSaved, toggleSaved } = useSaved(thumbnailSize);
 
   const urlEngineState = useUrlEngine({
     onEngineLoaded: (engine) => {
-      const existing = allEngines.find((candidate) => isSameRepo(candidate, engine));
+      const existing = allEngines.find((candidate) => engineKey(candidate) === engineKey(engine));
       setUrlEngineError(null);
       if (existing) {
         switchEngine(existing.id);
@@ -155,7 +173,7 @@ function App() {
       const saved = await addEngine({ name, repoOwner, repoName, branch, treeSha, excludedFolders, imageExtensions, avatarUrl });
       await switchEngine(saved.id);
       setUrlLoadedEngine(null);
-      window.history.replaceState({}, '', window.location.pathname);
+      clearEngineFromUrl();
       toast('Collection saved');
     } catch (err) {
       console.error('Failed to save collection:', err);
@@ -163,10 +181,23 @@ function App() {
     }
   };
 
+  /** Leaves everything that belonged to the previous collection, including a link that failed to open. */
+  const switchCollection = (engineId: string) => {
+    clearEngineFromUrl();
+    setUrlEngineError(null);
+    setUrlLoadedEngine(null);
+    setShowingSaved(false);
+    if (engineId !== activeEngine.id) switchEngine(engineId);
+    window.scrollTo({ top: 0 });
+  };
+
   const refreshRateLimitInfo = useCallback(async () => {
     const info = await fetchRateLimitInfo();
     if (info) setRateLimitInfo(info);
   }, []);
+
+  // Saving an opened link gives the engine a new id, but it stays the same collection on screen.
+  const activeKey = engineKey(activeEngine);
 
   useEffect(() => {
     document.title = isWaitingForUrlEngine ? 'WALL·E Gallery - Loading...' : `WALL·E Gallery - ${activeEngine.name}`;
@@ -188,15 +219,21 @@ function App() {
 
   useEffect(() => {
     if (isWaitingForUrlEngine) return;
+    const cachedTree = getCachedTree(activeEngine);
+    if (cachedTree) {
+      setLoaded({ engine: activeEngine, tree: cachedTree });
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
         setLoading(true);
         setError(null);
-        const [images, tree] = await Promise.all([getAllImages(activeEngine, thumbnailSize), getCategoryTree(activeEngine)]);
+        const tree = await fetchRepoTree(activeEngine);
         if (cancelled) return;
-        setAllImages(images);
-        setCategoryTree(tree);
+        setLoaded({ engine: activeEngine, tree });
       } catch (err) {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : 'Failed to load wallpapers');
@@ -206,12 +243,12 @@ function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [activeEngine, thumbnailSize, isWaitingForUrlEngine]);
+  }, [activeEngine, isWaitingForUrlEngine]);
 
   useEffect(() => {
     setSelectedCategory(null);
     setFilters(NO_FILTERS);
-  }, [activeEngine.id]);
+  }, [activeKey]);
 
   // Filtering pipeline: scope (collection or saved) → search → filters → sort.
   // Saved items feed the gallery only in the Saved view, so hearting a tile elsewhere does not rebuild it.
@@ -243,7 +280,7 @@ function App() {
   }, [search, scoped, searched, filters, visible.length]);
 
   // A new query starts from the top; the same query with updated items (such as unsaving in Saved) keeps its place.
-  const queryKey = JSON.stringify([activeEngine.id, showingSaved, selectedCategory, search, filters, sortOption, shuffleSeed]);
+  const queryKey = JSON.stringify([activeKey, showingSaved, selectedCategory, search, filters, sortOption, shuffleSeed]);
   const { displayedImages, hasMore, fetchMore } = useInfiniteScroll({ allImages: visible, pageSize: PAGE_SIZE, resetKey: queryKey });
   // Each page is shown once its thumbnail shapes are known, so tiles go into the shortest column.
   const readyImages = useMeasuredImages(displayedImages);
@@ -254,14 +291,14 @@ function App() {
   const subcategories = useMemo(() => subcategoryItems(categoryTree, selectedCategory), [categoryTree, selectedCategory]);
 
   const chipItems = useMemo<ChipItem[]>(() => [
-    { key: 'all', label: 'All', count: allImages.length },
-    { key: 'saved', label: 'Saved', count: savedCount, icon: <Heart className="w-4 h-4 fill-red-500 text-red-500" aria-hidden="true" /> },
+    { key: ALL_CHIP, label: 'All', count: allImages.length },
+    { key: SAVED_CHIP, label: 'Saved', count: savedCount, icon: <Heart className="w-4 h-4 fill-red-500 text-red-500" aria-hidden="true" /> },
     ...[...categoryTree].sort((a, b) => b.count - a.count).map((node) => ({ key: node.fullPath, label: node.name, count: node.count })),
   ], [allImages.length, savedCount, categoryTree]);
 
-  const selectChip = useCallback((key: ChipKey) => {
-    setShowingSaved(key === 'saved');
-    setSelectedCategory(key === 'all' || key === 'saved' ? null : key);
+  const selectChip = useCallback((key: string) => {
+    setShowingSaved(key === SAVED_CHIP);
+    setSelectedCategory(key === ALL_CHIP || key === SAVED_CHIP ? null : key);
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -274,7 +311,7 @@ function App() {
   const clearAll = () => {
     setSearch('');
     setFilters(NO_FILTERS);
-    selectChip('all');
+    selectChip(ALL_CHIP);
   };
 
   const loosenOne = (key: LoosenKey) => {
@@ -305,13 +342,14 @@ function App() {
   // A download in the viewer makes closing it a good moment to ask.
   const downloadedInViewer = useRef(false);
 
-  const handleToggleSaved = useCallback((image: WallpaperImage) => {
-    const nowSaved = toggleSaved(image);
-    if (nowSaved) noteSave();
-    toast(nowSaved ? 'Saved' : 'Removed');
-  }, [toggleSaved, toast, noteSave]);
+  const handleToggleSaved = useStableCallback((image: WallpaperImage) => {
+    const { saved, stored } = toggleSaved(image);
+    if (saved) noteSave();
+    if (stored) toast(saved ? 'Saved' : 'Removed');
+    else toast('Browser storage is full or blocked. This change ends with your visit.');
+  });
 
-  const handleDownload = useCallback(async (image: WallpaperImage) => {
+  const handleDownload = useStableCallback(async (image: WallpaperImage) => {
     try {
       await downloadImage(image);
       noteDownload();
@@ -320,33 +358,33 @@ function App() {
       console.error('Download failed:', err);
       toast('Download failed. Try again.');
     }
-  }, [toast, noteDownload]);
+  });
 
   const handleCopyLink = async (image: WallpaperImage) => {
     try {
-      await navigator.clipboard.writeText(buildImageShareUrl(image.url, image.path));
+      await navigator.clipboard.writeText(buildImageShareUrl(image));
       toast('Link copied');
     } catch {
       toast('Could not copy the link');
     }
   };
 
-  const relatedTo = useCallback(
-    (image: WallpaperImage) => allImages.filter((item) => item.category === image.category).slice(0, RELATED_LIMIT),
-    [allImages]
-  );
+  // A saved wallpaper can come from another repo, whose images are not loaded.
+  const relatedTo = (image: WallpaperImage) =>
+    allImages.filter((item) => item.category === image.category && repoKey(item) === repoKey(image)).slice(0, RELATED_LIMIT);
 
-  const openImage = useCallback((image: WallpaperImage) => {
+  const openImage = useStableCallback((image: WallpaperImage) => {
     downloadedInViewer.current = false;
     setViewer({ images: visible, index: Math.max(0, visible.indexOf(image)) });
-  }, [visible]);
+  });
 
   const openRelated = (image: WallpaperImage) => {
+    const isImage = (item: WallpaperImage) => wallpaperKey(item) === wallpaperKey(image);
     setViewer((current) => {
-      const inList = current?.images.findIndex((item) => item.url === image.url) ?? -1;
+      const inList = current?.images.findIndex(isImage) ?? -1;
       if (current && inList >= 0) return { ...current, index: inList };
       const related = relatedTo(image);
-      return { images: related, index: Math.max(0, related.findIndex((item) => item.url === image.url)) };
+      return { images: related, index: Math.max(0, related.findIndex(isImage)) };
     });
   };
 
@@ -383,9 +421,9 @@ function App() {
     otherEngines,
     previews: (category) => previewsByCategory.get(category.split('/')[0]) ?? [],
     suggestionsHidden,
-    onSelectCategory: (category) => selectChip(category ?? 'all'),
+    onSelectCategory: (category) => selectChip(category ?? ALL_CHIP),
     onLoosen: loosenOne,
-    onSwitchEngine: (engineId) => { switchEngine(engineId); window.scrollTo({ top: 0 }); },
+    onSwitchEngine: switchCollection,
     onManageCollections: () => setShowEnginesModal(true),
     onShuffle: () => {
       setShuffleSeed(Math.floor(Math.random() * 1e9));
@@ -423,19 +461,23 @@ function App() {
   };
 
   const showSkeleton = loading || urlEngineState.loading || isWaitingForUrlEngine;
-  const displayError = urlEngineError || error;
-  const isRateLimited = Boolean(displayError && (displayError.includes('rate limit') || displayError.includes('403')));
+  const loadError = urlEngineError || error;
+  // Saved wallpapers live in this browser, so they show even while GitHub does not answer.
+  const displayError = showingSaved ? null : loadError;
+  const isRateLimited = Boolean(loadError?.includes('rate limit'));
+  const isPartial = Boolean(loaded?.tree.truncated) && !loading && !loadError && partialDismissed !== activeKey;
   const showLowLimit = Boolean(
     rateLimitInfo && !isRateLimited && !lowLimitDismissed && !hasGitHubToken() && rateLimitInfo.remaining <= LOW_LIMIT
   );
 
-  const isAnalyticsEnabled = import.meta.env.VITE_ENABLE_ANALYTICS === 'true' || import.meta.env.PROD;
+  const analyticsSetting = import.meta.env.VITE_ENABLE_ANALYTICS;
+  const isAnalyticsEnabled = analyticsSetting ? analyticsSetting === 'true' : import.meta.env.PROD;
 
   const title = showingSaved ? 'Saved' : selectedCategory ? selectedCategory.split('/').pop() ?? selectedCategory : 'All wallpapers';
   const canClear = showingSaved || Boolean(selectedCategory) || isFiltered;
 
   const renderContent = () => {
-    if (isRateLimited) return <RateLimitPanel resetAt={rateLimitInfo?.reset ?? null} onAddToken={() => setShowSettingsModal(true)} />;
+    if (displayError && isRateLimited) return <RateLimitPanel resetAt={upcomingReset()} onAddToken={() => setShowSettingsModal(true)} />;
     if (displayError) {
       return (
         <LoadError
@@ -446,10 +488,10 @@ function App() {
         />
       );
     }
-    if (showSkeleton) return <GallerySkeleton count={12} thumbnailSize={thumbnailSize} />;
+    if (showSkeleton && !showingSaved) return <GallerySkeleton count={12} thumbnailSize={thumbnailSize} />;
     if (!visible.length) {
       if (!showingSaved && !allImages.length) return <EmptyCollection ctx={feedContext} repoName={activeEngine.name} />;
-      if (showingSaved && !savedCount) return <SavedEmpty onBrowse={() => selectChip('all')} />;
+      if (showingSaved && !savedCount) return <SavedEmpty onBrowse={() => selectChip(ALL_CHIP)} />;
       return <NoResults ctx={feedContext} />;
     }
     return (
@@ -502,7 +544,7 @@ function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
       >
-        <CategoryChips items={phone ? chipItems.filter((item) => item.key !== 'saved') : chipItems} selected={showingSaved ? 'saved' : selectedCategory?.split('/')[0] ?? 'all'} onSelect={selectChip} label="Categories" />
+        <CategoryChips items={phone ? chipItems.filter((item) => item.key !== SAVED_CHIP) : chipItems} selected={showingSaved ? SAVED_CHIP : selectedCategory?.split('/')[0] ?? ALL_CHIP} onSelect={selectChip} label="Categories" />
       </TopBar>
 
       {urlLoadedEngine && (
@@ -510,8 +552,7 @@ function App() {
           leading={<img src={avatarFor(urlLoadedEngine)} alt="" className="h-9 w-9 rounded-full bg-muted" />}
           title={urlLoadedEngine.name}
           text="Opened from a link"
-          actionLabel="Save"
-          onAction={handleSaveUrlEngine}
+          action={{ label: 'Save', onSelect: handleSaveUrlEngine }}
           onDismiss={() => setUrlLoadedEngine(null)}
         />
       )}
@@ -519,9 +560,25 @@ function App() {
         <InlineNotice
           leading={<AlertTriangle className="w-5 h-5 text-amber-500" />}
           title={`${rateLimitInfo.remaining} GitHub requests left this hour`}
-          actionLabel="Add token"
-          onAction={() => setShowSettingsModal(true)}
+          action={{ label: 'Add token', onSelect: () => setShowSettingsModal(true) }}
           onDismiss={() => setLowLimitDismissed(true)}
+        />
+      )}
+      {tokenRejected && !rejectionDismissed && (
+        <InlineNotice
+          leading={<AlertTriangle className="w-5 h-5 text-amber-500" />}
+          title="Your GitHub token has expired or was revoked"
+          text="Loading without it, at 60 requests an hour."
+          action={{ label: 'Replace token', onSelect: () => setShowSettingsModal(true) }}
+          onDismiss={() => setRejectionDismissed(true)}
+        />
+      )}
+      {isPartial && (
+        <InlineNotice
+          leading={<AlertTriangle className="w-5 h-5 text-amber-500" />}
+          title="Some wallpapers are missing"
+          text="This repo is too large for GitHub to list in full."
+          onDismiss={() => setPartialDismissed(activeKey)}
         />
       )}
 
@@ -531,7 +588,7 @@ function App() {
             {...filterControls}
             title={title}
             capitalizeTitle={Boolean(selectedCategory)}
-            count={showSkeleton ? null : visible.length}
+            count={showSkeleton && !showingSaved ? null : visible.length}
             canClear={canClear}
             onClearAll={clearAll}
             thumbnailSize={thumbnailSize}
@@ -550,10 +607,10 @@ function App() {
       {phone && (
         <TabBar
           showingSaved={showingSaved}
-          onBrowse={() => (showingSaved ? selectChip('all') : window.scrollTo({ top: 0, behavior: 'smooth' }))}
+          onBrowse={() => (showingSaved ? selectChip(ALL_CHIP) : window.scrollTo({ top: 0, behavior: 'smooth' }))}
           onSearch={() => searchInput.current?.focus({ preventScroll: true })}
           onCollections={() => setShowEnginesModal(true)}
-          onSaved={() => selectChip('saved')}
+          onSaved={() => selectChip(SAVED_CHIP)}
         />
       )}
 
@@ -582,7 +639,7 @@ function App() {
 
       {showEnginesModal && (
         <Suspense fallback={<ModalSkeleton kind="sheet" />}>
-          <EnginesModal isOpen={showEnginesModal} onClose={() => setShowEnginesModal(false)} onOpenToken={() => { setShowEnginesModal(false); setShowSettingsModal(true); }} />
+          <EnginesModal isOpen={showEnginesModal} onClose={() => setShowEnginesModal(false)} onSwitch={switchCollection} onOpenToken={() => { setShowEnginesModal(false); setShowSettingsModal(true); }} />
         </Suspense>
       )}
 
