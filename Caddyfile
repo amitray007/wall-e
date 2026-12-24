@@ -2,12 +2,34 @@
 	root * /srv
 	encode gzip
 
-	@assets path /assets/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "frame-ancestors 'self'"
+	}
 
-	@icons path *.ico *.svg
-	header @icons Cache-Control "public, max-age=2592000"
+	# A build file that is gone must answer 404. The page in its place would be cached for a year.
+	handle /assets/* {
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
 
-	try_files {path} {path}/ /index.html
-	file_server
+	handle {
+		@icons {
+			path *.ico *.svg
+			file
+		}
+		header @icons Cache-Control "public, max-age=2592000"
+
+		# The page names the current build files, so browsers must check it on each visit.
+		@pages not {
+			path *.ico *.svg
+			file
+		}
+		header @pages Cache-Control "no-cache"
+
+		try_files {path} /index.html
+		file_server
+	}
 }
