@@ -7,7 +7,7 @@ import type {
   ThumbnailSize,
 } from "../types";
 import { engineKey } from "./identity";
-import { getAuthHeaders, isTokenRejected, hasGitHubToken, markTokenRejected, parseRateLimitFromHeaders, setRateLimitInfo as saveRateLimitInfo, getCachedRateLimitInfo as getStoredRateLimitInfo, getValidCachedRateLimitInfo as getValidStoredRateLimitInfo, type RateLimitInfo } from "./github-token";
+import { getAuthHeaders, getGitHubToken, isTokenRejected, markTokenRejected, parseRateLimitFromHeaders, setRateLimitInfo as saveRateLimitInfo, getCachedRateLimitInfo as getStoredRateLimitInfo, getValidCachedRateLimitInfo as getValidStoredRateLimitInfo, type RateLimitInfo } from "./github-token";
 
 // Image proxy for thumbnails - wsrv.nl supports on-the-fly resizing
 const IMAGE_PROXY_URL = "https://wsrv.nl";
@@ -53,24 +53,33 @@ async function isRateLimited(response: Response): Promise<boolean> {
   return typeof body.message === "string" && body.message.includes("rate limit");
 }
 
-function rememberRateLimit(response: Response): void {
+/** GitHub asks for at least this wait when a secondary limit names none. */
+const SECONDARY_WAIT_S = 60;
+
+function rememberRateLimit(response: Response, limited: boolean): void {
   const info = parseRateLimitFromHeaders(response.headers);
-  if (!info) return;
-  // A secondary limit names its own wait, while the hourly numbers still look fine.
   const retryAfter = Number(response.headers.get("retry-after"));
-  saveRateLimitInfo(retryAfter > 0 ? { ...info, remaining: 0, reset: Math.ceil(Date.now() / 1000) + retryAfter } : info);
+  // A secondary limit has its own wait, while the hourly numbers still look fine.
+  if (limited && (retryAfter > 0 || !info || info.remaining > 0)) {
+    const reset = Math.ceil(Date.now() / 1000) + (retryAfter || SECONDARY_WAIT_S);
+    saveRateLimitInfo({ limit: 60, used: 60, ...info, remaining: 0, reset });
+  } else if (info) {
+    saveRateLimitInfo(info);
+  }
 }
 
 /** Calls the GitHub API. An expired token must not block public repos, so a 401 is retried without it. */
 async function githubFetch(path: string): Promise<Response> {
   const request = () => fetch(`https://api.github.com${path}`, { headers: getAuthHeaders() });
+  const token = isTokenRejected() ? null : getGitHubToken();
   let response = await request();
-  if (response.status === 401 && hasGitHubToken() && !isTokenRejected()) {
-    markTokenRejected();
+  if (response.status === 401 && token) {
+    markTokenRejected(token);
     response = await request();
   }
-  rememberRateLimit(response);
-  if (await isRateLimited(response)) throw new Error(RATE_LIMIT_MESSAGE);
+  const limited = await isRateLimited(response);
+  rememberRateLimit(response, limited);
+  if (limited) throw new Error(RATE_LIMIT_MESSAGE);
   return response;
 }
 

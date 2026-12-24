@@ -148,8 +148,11 @@ function App() {
 
   const { savedImages, savedCount, isSaved, toggleSaved } = useSaved(thumbnailSize);
 
-  const urlEngineState = useUrlEngine({
+  // Set when the visitor picks a collection before the link has loaded: the pick wins.
+  const linkAbandoned = useRef(false);
+  useUrlEngine({
     onEngineLoaded: (engine) => {
+      if (linkAbandoned.current) return;
       const existing = allEngines.find((candidate) => engineKey(candidate) === engineKey(engine));
       setUrlEngineError(null);
       if (existing) {
@@ -162,7 +165,7 @@ function App() {
         setUrlLoadedEngine(engine);
       }
     },
-    onError: setUrlEngineError,
+    onError: (message) => { if (!linkAbandoned.current) setUrlEngineError(message); },
     onResolved: setUrlEngineResolved,
   });
 
@@ -183,6 +186,8 @@ function App() {
 
   /** Leaves everything that belonged to the previous collection, including a link that failed to open. */
   const switchCollection = (engineId: string) => {
+    linkAbandoned.current = true;
+    setUrlEngineResolved();
     clearEngineFromUrl();
     setUrlEngineError(null);
     setUrlLoadedEngine(null);
@@ -197,7 +202,7 @@ function App() {
   }, []);
 
   // Saving an opened link gives the engine a new id, but it stays the same collection on screen.
-  const activeKey = engineKey(activeEngine);
+  const activeKey = `${engineKey(activeEngine)}#${activeEngine.treeSha}`;
 
   useEffect(() => {
     document.title = isWaitingForUrlEngine ? 'WALL·E Gallery - Loading...' : `WALL·E Gallery - ${activeEngine.name}`;
@@ -460,7 +465,7 @@ function App() {
     return null;
   };
 
-  const showSkeleton = loading || urlEngineState.loading || isWaitingForUrlEngine;
+  const showSkeleton = loading || isWaitingForUrlEngine;
   const loadError = urlEngineError || error;
   // Saved wallpapers live in this browser, so they show even while GitHub does not answer.
   const displayError = showingSaved ? null : loadError;

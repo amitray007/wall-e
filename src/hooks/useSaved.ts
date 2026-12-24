@@ -16,8 +16,8 @@ export interface ToggleResult {
 }
 
 function isStoredWallpaper(item: unknown): item is StoredWallpaper {
-  const { path, url, name, category, pathSegments } = (item ?? {}) as Partial<StoredWallpaper>;
-  return [path, url, name, category].every((field) => typeof field === 'string') && Array.isArray(pathSegments);
+  const { path, url, name, category, pathSegments, repo = '', branch = '' } = (item ?? {}) as Partial<StoredWallpaper>;
+  return [path, url, name, category, repo, branch].every((field) => typeof field === 'string') && Array.isArray(pathSegments);
 }
 
 /** Older records name the repo and branch only in their URL: https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path} */

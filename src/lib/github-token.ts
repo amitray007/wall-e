@@ -22,8 +22,8 @@ export function isTokenRejected(): boolean {
   return rejectedToken !== null && rejectedToken === getGitHubToken();
 }
 
-export function markTokenRejected(): void {
-  rejectedToken = getGitHubToken();
+export function markTokenRejected(token: string): void {
+  rejectedToken = token;
   notifyTokenListeners();
 }
 
